@@ -379,6 +379,11 @@ mixin _Contacts on _Base {
     diagLog('app in ${cut(from, 0, 8)} ${raw['t']}${nb == null ? ' (no neighbor)' : ''}');
     final msg = Map<String, Object?>.from(raw);
     final t = msg['t'];
+    if (t == 'bridge') {
+      bridges.add(from);
+      if (nb != null) nb['bridge'] = true;
+      return;
+    }
     if (t == 'hello') {
       ParsedCard v;
       try {

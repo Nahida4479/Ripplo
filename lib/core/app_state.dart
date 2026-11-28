@@ -122,6 +122,7 @@ extension type Neighbor(ObsMap m) implements ObsMap {
   set kbps(num v) => m['kbps'] = v;
   num? get rttMs => m['rttMs'] as num?;
   set rttMs(num? v) => m['rttMs'] = v;
+  bool get bridge => m['bridge'] == true;
 }
 
 extension type Person(ObsMap m) implements ObsMap {

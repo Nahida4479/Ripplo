@@ -324,6 +324,16 @@ void main() {
       await waitFor(() => rc.verification == 'qr');
     });
 
+    test('a neighbor announcing itself as a bridge is flagged and gets no card', () async {
+      final a = await user('Alice');
+      final br = FakeMesh();
+      connect(a.mesh, br);
+      await waitFor(() => a.state.neighbors.length == 1);
+      br.sendApp(a.mesh.node, utf8(jsonEncode({'t': 'bridge'})));
+      await waitFor(() => a.state.neighbors.first.bridge);
+      expect(a.state.neighbors.first['card'], isNull);
+    });
+
     test('proof fails for a node announcing the card without the private key; same name other key flags conflict', () async {
       final a = await user('Alice'), b = await user('Bob');
       final ct = (await a.core.addContactFromLink(b.link))!;

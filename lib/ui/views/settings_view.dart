@@ -55,6 +55,7 @@ String _kbps(Neighbor n) => n.kbps >= 1000
     : '${_num(n.kbps)} kbps';
 
 String _nodeName(Neighbor n) {
+  if (n.bridge) return t('bridge');
   final card = n['card'];
   final name = card is Map ? card['name'] : null;
   return js.truthy(name)

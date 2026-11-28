@@ -440,10 +440,12 @@ class _PeopleViewState extends State<PeopleView> {
     final card = n['card'];
     final cm = card is Map ? card : null;
     final cid = cm == null ? null : '${cm['id']}';
-    final name = _nameOf(n);
+    final name = n.bridge ? t('bridge') : _nameOf(n);
     final chips = _chips(n);
     Widget? action;
-    if (cid == null || cm == null) {
+    if (n.bridge) {
+      action = const SizedBox.shrink();
+    } else if (cid == null || cm == null) {
       action = RHint(t('waitingCard'));
     } else {
       action = _action(

@@ -274,6 +274,7 @@ abstract class _Base {
   final lastReset = <String, int>{};
   final helloCards = <String, Map<String, Object?>>{};
   final greeted = <String>{};
+  final bridges = <String>{};
   final askedAt = <String, int>{};
   final byed = <String>{};
   final lastResend = <String, int>{};
@@ -631,6 +632,7 @@ abstract class _Base {
       if (i >= 0) state.neighbors.removeAt(i);
       helloCards.remove(node);
       greeted.remove(node);
+      bridges.remove(node);
       askedAt.remove(node);
       byed.remove(node);
       return;
@@ -640,7 +642,9 @@ abstract class _Base {
       n['medium'] = medium;
       n['kbps'] = kbps;
       n['rttMs'] = rttMs;
-      if (!truthy(n['card']) && now() - (askedAt[node] ?? 0) > 5000) {
+      if (!truthy(n['card']) &&
+          !bridges.contains(node) &&
+          now() - (askedAt[node] ?? 0) > 5000) {
         sendHello(node, true);
       }
     } else {
@@ -651,6 +655,7 @@ abstract class _Base {
             'medium': medium,
             'kbps': kbps,
             'rttMs': rttMs,
+            if (bridges.contains(node)) 'bridge': true,
           }),
         ),
       );
@@ -905,7 +910,12 @@ abstract class _Base {
     final ms = n >= 20 ? 60000 : min(tm('helloRetry') * (1 << n), 60000);
     later(ms, () {
       final nb = state.neighbors.where((x) => x.node == node).firstOrNull;
-      if (nb == null || truthy(nb['card']) || byed.contains(node)) return;
+      if (nb == null ||
+          truthy(nb['card']) ||
+          bridges.contains(node) ||
+          byed.contains(node)) {
+        return;
+      }
       sendHello(node, true);
       askCard(node, n + 1);
     });
