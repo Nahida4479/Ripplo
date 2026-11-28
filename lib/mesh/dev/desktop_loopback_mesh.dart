@@ -435,6 +435,9 @@ class DevMesh implements Mesh {
   Future<bool> fromPlay() async => false;
 
   @override
+  Future<void> playUpdate() async {}
+
+  @override
   Future<void> installUpdate(String url, String sha256, bool prompt) async =>
       throw _unsupported();
 

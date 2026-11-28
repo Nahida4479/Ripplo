@@ -262,12 +262,24 @@ class Updater {
     js.fire(checkIntegrity());
   }
 
+  int _playAt = 0;
+
   Future<void> start() async {
     if (native && await mesh.fromPlay()) {
       state.fromPlay = true;
       state.integrity.status = 'unsupported';
       js.fire(version());
       js.fire(mesh.setAutoUpdate(false));
+      js.fire(mesh.playUpdate());
+      _lifecycle = AppLifecycleListener(
+        onResume: () {
+          if (_now() - _playAt > 10 * 60000) {
+            _playAt = _now();
+            js.fire(mesh.playUpdate());
+          }
+        },
+      );
+      _playAt = _now();
       return;
     }
     _run();

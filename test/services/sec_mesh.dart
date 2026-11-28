@@ -48,6 +48,9 @@ class SecMesh implements Mesh {
   Future<bool> fromPlay() async => played;
 
   @override
+  Future<void> playUpdate() async => calls.add('playUpdate');
+
+  @override
   Future<void> setAutoUpdate(bool enabled) async => calls.add('auto:$enabled');
 
   @override

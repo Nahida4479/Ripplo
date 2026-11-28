@@ -72,6 +72,7 @@ abstract interface class Mesh {
   Future<({Uint8List key, bool insecure})> getDbKey();
   Future<String?> selfHash();
   Future<bool> fromPlay();
+  Future<void> playUpdate();
   Future<void> installUpdate(String url, String sha256, bool prompt);
   Future<void> requestBatteryExemption();
   Future<void> setAutoUpdate(bool enabled);
@@ -361,6 +362,13 @@ class MeshBridge implements Mesh {
     } catch (_) {
       return false;
     }
+  }
+
+  @override
+  Future<void> playUpdate() async {
+    try {
+      await _call('playUpdate');
+    } catch (_) {}
   }
 
   @override

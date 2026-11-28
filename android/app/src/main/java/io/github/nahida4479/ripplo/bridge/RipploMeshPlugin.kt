@@ -124,6 +124,7 @@ class RipploMeshPlugin :
         "takeShare" to ::takeShare,
         "isLocked" to ::isLocked,
         "fromPlay" to ::fromPlay,
+        "playUpdate" to ::playUpdate,
         "getDeviceInfo" to ::getDeviceInfo,
         "getBleCaps" to ::getBleCaps,
         "getDiag" to ::getDiag,
@@ -699,6 +700,18 @@ class RipploMeshPlugin :
         } catch (e: Exception) {
             call.reject("key unavailable")
         }
+    }
+
+    private fun playUpdate(call: Call) {
+        val a = activity
+        if (a != null) {
+            try {
+                Class.forName("io.github.nahida4479.ripplo.update.PlayUpdate")
+                    .getMethod("check", Activity::class.java).invoke(null, a)
+            } catch (ignored: ReflectiveOperationException) {
+            }
+        }
+        call.resolve()
     }
 
     private fun fromPlay(call: Call) {
