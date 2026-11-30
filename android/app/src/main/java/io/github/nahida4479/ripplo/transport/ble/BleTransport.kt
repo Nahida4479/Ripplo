@@ -267,11 +267,22 @@ internal class BleTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, e
         try { startAdvertise() } catch (e: Exception) { Diag.w("ble re-advertise failed $e") }
     }
 
-    private fun restartScan() {
-        if (!running || adapter == null) return
-        try { scanner?.stopScan(scanCb) } catch (ignored: Exception) { }
-        try { scanner?.stopScan(codedScanCb) } catch (ignored: Exception) { }
+    private val scanLock = Any()
+    @Volatile private var restartPending = false
+    private val restartRun = Runnable {
+        restartPending = false
+        if (!running || adapter == null) return@Runnable
         try { startScan() } catch (e: Exception) { Diag.w("ble re-scan failed $e") }
+    }
+
+    // Restarts are coalesced and rate limited: Android refuses a scan that is already registered
+    // (errorCode 1) and throttles more than 5 scan starts per 30 s (errorCode 2 / 6).
+    private fun restartScan(delayMs: Long = 0L) {
+        if (!running || adapter == null) return
+        if (restartPending) return
+        restartPending = true
+        val wait = max(delayMs, 2500L - (System.currentTimeMillis() - lastScanStart))
+        main.postDelayed(restartRun, max(0L, wait))
     }
 
     private fun openServer() {
@@ -310,11 +321,13 @@ internal class BleTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, e
         if (codedOn()) codedAdv.start(adv, d)
     }
 
-    private fun startScan() {
+    private fun startScan() = synchronized(scanLock) {
         lastScanStart = System.currentTimeMillis()
-        val sc = adapter!!.bluetoothLeScanner
+        val sc = adapter?.bluetoothLeScanner
         scanner = sc
-        if (sc == null) return
+        if (sc == null) return@synchronized
+        try { sc.stopScan(scanCb) } catch (ignored: Exception) { }
+        try { sc.stopScan(codedScanCb) } catch (ignored: Exception) { }
         val f = ScanFilter.Builder().setServiceUuid(ParcelUuid(SERVICE)).build()
         val boost = boostCoded
         val mode = if (boost) ScanSettings.SCAN_MODE_LOW_LATENCY else ScanSettings.SCAN_MODE_BALANCED
@@ -323,7 +336,13 @@ internal class BleTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, e
         // one scanner for 1M + coded splits the radio's listening time between the two PHYs, which starves
         // coded exactly at the edge of its range; coded gets a scanner of its own instead
         if (coded && !separateCoded) b.setLegacy(false).setPhy(ScanSettings.PHY_LE_ALL_SUPPORTED)
-        sc.startScan(listOf(f), b.build(), scanCb)
+        try {
+            sc.startScan(listOf(f), b.build(), scanCb)
+        } catch (e: Exception) {
+            Diag.w("ble scan start failed $e")
+            restartScan(8000)
+            return@synchronized
+        }
         var dedicated = false
         if (coded && separateCoded) {
             try {
@@ -333,7 +352,7 @@ internal class BleTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, e
             } catch (e: Exception) {
                 Diag.w("ble dedicated coded scan failed $e")
                 separateCoded = false
-                main.post { restartScan() }
+                restartScan()
             }
         }
         Diag.stage("ble", "", "started", if (!coded) "scanning 1M" else if (dedicated) "scanning 1M + dedicated coded scanner" else "scanning 1M + coded")
@@ -357,11 +376,12 @@ internal class BleTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, e
     private inner class ScanCb(val dedicated: Boolean) : ScanCallback() {
         override fun onScanFailed(errorCode: Int) {
             Diag.w("ble scan failed $errorCode dedicated=$dedicated")
-            if (dedicated && separateCoded) {
-                separateCoded = false
-                main.post { restartScan() }
-            }
             Diag.stage("ble", "", "failed", "scan errorCode=$errorCode")
+            // 1 = already started: the scan is still running, restarting would only repeat the error
+            if (errorCode == SCAN_FAILED_ALREADY_STARTED) return
+            if (dedicated && separateCoded) separateCoded = false
+            // 2 / 5 / 6 = registration failed, unsupported or out of resources: back off, then retry
+            restartScan(8000)
         }
 
         override fun onScanResult(callbackType: Int, result: ScanResult?) {
