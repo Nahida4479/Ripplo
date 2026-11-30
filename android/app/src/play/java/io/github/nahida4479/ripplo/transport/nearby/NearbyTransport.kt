@@ -1,6 +1,8 @@
 package io.github.nahida4479.ripplo.transport.nearby
 
+import android.bluetooth.BluetoothManager
 import android.content.Context
+import android.net.wifi.WifiManager
 import com.google.android.gms.common.ConnectionResult
 import com.google.android.gms.common.GoogleApiAvailability
 import com.google.android.gms.nearby.Nearby
@@ -46,10 +48,20 @@ internal class NearbyTransport(ctx: Context, engine: MeshEngine) : Transport(ctx
 
     override fun name(): String = MEDIUM
 
+    // Nearby Connections silently switches Bluetooth and Wi-Fi on when it starts advertising or discovering.
+    // Ripplo must never change the user's radio state, so Nearby only runs while both are already on.
+    private fun radiosOn(): Boolean {
+        val bt = (ctx.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager?)?.adapter?.isEnabled == true
+        val wifi = (ctx.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager?)?.isWifiEnabled == true
+        return bt && wifi
+    }
+
     override fun startImpl() {
         if (GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(ctx) != ConnectionResult.SUCCESS) {
             throw UnsupportedOperationException("no play services")
         }
+        // not "unsupported": Transport.tick() retries start() once the user turns the radios on
+        if (!radiosOn()) throw IllegalStateException("bluetooth or wi-fi is off")
         val c = Nearby.getConnectionsClient(ctx)
         client = c
         lastRefresh = System.currentTimeMillis()
@@ -73,7 +85,7 @@ internal class NearbyTransport(ctx: Context, engine: MeshEngine) : Transport(ctx
         val c = client ?: return
         val now = System.currentTimeMillis()
         requested.entries.removeIf { now - it.value > 30000 }
-        if (now - lastRefresh > REFRESH_MS) refresh(c)
+        if (now - lastRefresh > REFRESH_MS && radiosOn()) refresh(c)
         for ((id, e) in endpoints) {
             if (now - e.since > FALLBACK_DIAL_MS && engine.nodeTag() > e.peer) dial(id, e.peer, false)
         }
