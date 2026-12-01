@@ -17,6 +17,7 @@ import '../../core/app_state.dart';
 import '../../crypto/contact_card_codec.dart' show RipploError;
 import '../../translations.dart';
 import '../../mesh/native_mesh_bridge.dart' as bridge;
+import '../../mesh/dev/desktop_loopback_mesh.dart' show DevMesh;
 import '../theme.dart';
 import '../ui_request_state.dart';
 import '../shared_widgets.dart';
@@ -32,6 +33,7 @@ const List<String> _specs = [
   'wifi-aware',
   'ble:1m',
   'ble:coded',
+  'lora',
 ];
 const Map<String, String> _specNames = {
   'lan': 'LAN',
@@ -39,11 +41,14 @@ const Map<String, String> _specNames = {
   'wifi-aware': 'Wi-Fi Aware',
   'ble:1m': 'BLE 1M PHY',
   'ble:coded': 'BLE Coded PHY',
+  'lora': 'LoRa',
 };
 final RegExp _hex6 = RegExp(r'^#[0-9a-fA-F]{6}$');
 
 String _linkLabel(Map l) => isCodedLink(l)
     ? 'BLE Coded'
+    : l['medium'] == 'lora'
+    ? 'LoRa'
     : (l['medium'] == null ? 'UNDEFINED' : '${l['medium']}'.toUpperCase());
 
 String _num(Object? v) => v is num
@@ -55,6 +60,7 @@ String _kbps(Neighbor n) => n.kbps >= 1000
     : '${_num(n.kbps)} kbps';
 
 String _nodeName(Neighbor n) {
+  if (n.lora) return n.loraName.isEmpty ? t('loraTitle') : n.loraName;
   if (n.bridge) return t('bridge');
   final card = n['card'];
   final name = card is Map ? card['name'] : null;
@@ -152,10 +158,14 @@ class _SettingsViewState extends State<SettingsView> {
   final Map<String, String> _forceSpec = {};
   final Map<String, bool> _broken = {};
   bridge.Unsub? _offStage;
+  bridge.Unsub? _offLora;
+  bridge.LoraStatus _lora = bridge.LoraStatus.off;
+  bridge.LoraInfo _loraInfo = bridge.LoraInfo.empty;
 
   RipploState get _state => widget.state ?? api.state;
   bridge.Mesh get _mesh => widget.mesh ?? bridge.mesh;
   bool get _android => widget.android ?? (!kIsWeb && Platform.isAndroid);
+  bool get _loraShown => _mesh is DevMesh || (_android && _mesh.isNative);
 
   @override
   void initState() {
@@ -167,11 +177,22 @@ class _SettingsViewState extends State<SettingsView> {
       setState(() => _stageLog = [row, ...(_stageLog)].take(100).toList());
     });
     if (_state.settings.dev) _loadDev();
+    if (_loraShown) {
+      _offLora = _mesh.on('lora', (e) {
+        if (mounted) setState(() => _lora = bridge.LoraStatus.fromJson(e));
+      });
+      unawaited(
+        _mesh.loraStatus().then((v) {
+          if (mounted) setState(() => _lora = v);
+        }),
+      );
+    }
   }
 
   @override
   void dispose() {
     _offStage?.call();
+    _offLora?.call();
     _logTimer?.cancel();
     _devTimer?.cancel();
     _draftCtl.dispose();
@@ -339,8 +360,10 @@ class _SettingsViewState extends State<SettingsView> {
     final tr = await _mesh.getTransports();
     final caps = await _mesh.getBleCaps();
     final native = await _mesh.getDiag();
+    final li = _loraShown ? await _mesh.loraInfo() : bridge.LoraInfo.empty;
     if (!mounted) return;
     setState(() {
+      _loraInfo = li;
       _devTransports = tr;
       _bleCaps = caps;
       _devLog =
@@ -722,6 +745,117 @@ class _SettingsViewState extends State<SettingsView> {
     );
   }
 
+  void _loraSheet(String title, String text, {Widget? body}) => unawaited(
+    showGeneralDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      barrierColor: const Color(0x00000000),
+      transitionDuration: Duration.zero,
+      pageBuilder: (ctx, _, _) => RSheet(
+        onDismiss: () => Navigator.pop(ctx),
+        label: title,
+        children: [
+          RSheetTitle(title),
+          RSheetText(text),
+          ?body,
+          RSheetActions(
+            children: [
+              RBtn(
+                text: t('close'),
+                kind: RBtnKind.ghost,
+                onTap: () => Navigator.pop(ctx),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ),
+  );
+
+  void _loraSetup() => _loraSheet(
+    t('loraSetup'),
+    t('loraSetupText'),
+    body: _LoraRadios(
+      mesh: _mesh,
+      onPick: (id) {
+        Navigator.of(context, rootNavigator: true).pop();
+        unawaited(_mesh.loraConnect(id));
+      },
+    ),
+  );
+
+  Widget _loraCard() {
+    final l = _lora;
+    final on = l.state == 'connected';
+    final stateText = t(switch (l.state) {
+      'scanning' => 'loraSearching',
+      'connecting' => 'loraConnecting',
+      'connected' => 'loraConnected',
+      _ => 'loraOff',
+    });
+    return RCard(
+      children: [
+        RRow(
+          children: [
+            Lucide(LucideIcons.waves, size: 22, strokeWidth: 1.75),
+            _twoLine(
+              context,
+              on ? (l.radioName ?? t('loraTitle')) : t('loraTitle'),
+              stateText,
+            ),
+            if (on && l.link != null)
+              _Chip(t(l.link == 'tcp' ? 'loraWifi' : 'loraBluetooth')),
+          ],
+        ),
+        if (l.radioName == null || l.state == 'off') ...[
+          _hintRow(t('loraIntro')),
+          RRow(
+            children: [
+              _acts([
+                _sm(
+                  t('loraAbout'),
+                  () => _loraSheet(t('loraAbout'), t('loraAboutText')),
+                  ghost: true,
+                ),
+                _sm(t('loraSetup'), _loraSetup),
+              ]),
+            ],
+          ),
+        ] else ...[
+          RRow(
+            children: [
+              _twoLine(context, '${t('loraHopLimit')}: ${l.hopLimit}', ''),
+            ],
+          ),
+          _toggle(t('loraAuto'), '', l.auto, (v) {
+            setState(
+              () => _lora = bridge.LoraStatus(
+                state: l.state,
+                radioName: l.radioName,
+                link: l.link,
+                own: l.own,
+                auto: v,
+                hopLimit: l.hopLimit,
+              ),
+            );
+            unawaited(_mesh.loraAuto(v));
+          }),
+          RRow(
+            children: [
+              _acts([
+                _sm(
+                  t('loraDisconnect'),
+                  () => _mesh.loraDisconnect(),
+                  ghost: true,
+                ),
+              ]),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
   Widget _network(RipploState s) {
     final c = context.rc;
     return RCard(
@@ -973,6 +1107,63 @@ class _SettingsViewState extends State<SettingsView> {
     child: SingleChildScrollView(child: child),
   );
 
+  List<Widget> _loraDev() {
+    final i = _loraInfo;
+    return [
+      _hintRow(t('devLoraTitle')),
+      RRow(
+        children: [
+          Expanded(
+            child: _lbl(
+              i.seen.isEmpty
+                  ? t('devLoraNone')
+                  : t('devLoraSeen', {
+                      'n': '${i.seen.length}',
+                      'list': i.seen
+                          .map((r) => '${r.name} (${r.link})')
+                          .join(', '),
+                    }),
+            ),
+          ),
+        ],
+      ),
+      RRow(
+        children: [
+          Expanded(child: _lbl(t('devLoraState'))),
+          _val(i.state),
+        ],
+      ),
+      RRow(
+        children: [
+          Expanded(child: _lbl(t('devLoraScan'))),
+          _val(i.scannedAt == 0 ? t('devLoraNever') : _clock(i.scannedAt)),
+        ],
+      ),
+      RRow(
+        children: [
+          Expanded(child: _lbl(t('devLoraPerm'))),
+          _val(t(i.permitted ? 'devLoraPermitted' : 'devLoraMissing')),
+        ],
+      ),
+      if (i.error.isNotEmpty)
+        RRow(
+          children: [
+            Expanded(child: _lbl(t('devLoraError'))),
+            _val(i.error),
+          ],
+        ),
+      RRow(
+        children: [
+          Expanded(
+            child: _lbl(
+              t('devLoraCounters', {'tx': '${i.tx}', 'rx': '${i.rx}'}),
+            ),
+          ),
+        ],
+      ),
+    ];
+  }
+
   Widget _developer(RipploState s) {
     final c = context.rc;
     final mono11 = RipploText.rowHint.copyWith(fontSize: 11);
@@ -1099,8 +1290,9 @@ class _SettingsViewState extends State<SettingsView> {
               ),
             ],
           ),
+        if (_loraShown) ..._loraDev(),
         _hintRow(t('devForce')),
-        for (final n in s.neighbors)
+        for (final n in s.neighbors) ...[
           RRow(
             children: [
               Expanded(child: _lbl(_nodeName(n))),
@@ -1116,6 +1308,8 @@ class _SettingsViewState extends State<SettingsView> {
               _sm(t('devClose'), () => _forceClose(n), ghost: true),
             ],
           ),
+          if (_specOf(n) == 'lora') _hintRow(t('devLoraForceHint')),
+        ],
         RRow(
           children: [
             Expanded(
@@ -1233,6 +1427,7 @@ class _SettingsViewState extends State<SettingsView> {
         _appearance(),
         SectionHead(t('network')),
         _network(s),
+        if (_loraShown) ...[SectionHead(t('loraTitle')), _loraCard()],
         SectionHead(t('security')),
         _security(s),
         BackupCard(
@@ -1404,6 +1599,57 @@ class _Select extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _LoraRadios extends StatefulWidget {
+  const _LoraRadios({required this.mesh, required this.onPick});
+
+  final bridge.Mesh mesh;
+  final void Function(String id) onPick;
+
+  @override
+  State<_LoraRadios> createState() => _LoraRadiosState();
+}
+
+class _LoraRadiosState extends State<_LoraRadios> {
+  List<bridge.LoraRadio>? _radios;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(
+      widget.mesh.loraScan().then((r) {
+        if (mounted) setState(() => _radios = r);
+      }),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final r = _radios;
+    final c = context.rc;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: r == null || r.isEmpty
+          ? Text(
+              t(r == null ? 'loraScanning' : 'loraNoRadios'),
+              style: rs(context, RipploText.rowHint, c.text2),
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final x in r)
+                  RBtn(
+                    text:
+                        '${x.name} · ${t(x.link == 'tcp' ? 'loraWifi' : 'loraBluetooth')}',
+                    kind: RBtnKind.ghost,
+                    block: true,
+                    onTap: () => widget.onPick(x.id),
+                  ),
+              ],
+            ),
     );
   }
 }

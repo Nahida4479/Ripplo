@@ -132,6 +132,12 @@ class RipploMeshPlugin :
         "setHello" to ::setHello,
         "usbLog" to ::usbLog,
         "getTransports" to ::getTransports,
+        "loraStatus" to ::loraStatus,
+        "loraInfo" to ::loraInfo,
+        "loraScan" to ::loraScan,
+        "loraConnect" to ::loraConnect,
+        "loraDisconnect" to ::loraDisconnect,
+        "loraAuto" to ::loraAuto,
         "devConnect" to ::devConnect,
         "devDisconnect" to ::devDisconnect,
         "checkPermissions" to ::checkPermissions,
@@ -483,7 +489,46 @@ class RipploMeshPlugin :
         o.put("up", up)
         o.put("medium", medium)
         o.put("kbps", kbps)
+        if (medium == "lora") o.put("name", engine.lora()?.radioName() ?: "")
         emit("neighbor", o)
+    }
+
+    override fun onLora() {
+        emit("lora", engine.lora()?.status() ?: JSONObject().put("state", "off").put("auto", false).put("own", false).put("hopLimit", 5))
+    }
+
+    private fun loraStatus(call: Call) {
+        call.resolve(engine.lora()?.status() ?: JSONObject().put("state", "off").put("auto", false).put("own", false).put("hopLimit", 5))
+    }
+
+    private fun loraInfo(call: Call) {
+        call.resolve(engine.lora()?.info() ?: JSONObject().put("state", "off").put("permitted", false).put("scannedAt", 0).put("seen", JSONArray()).put("error", "").put("tx", 0).put("rx", 0))
+    }
+
+    private fun loraScan(call: Call) {
+        val r = JSONObject()
+        r.put("radios", engine.lora()?.scanRadios() ?: JSONArray())
+        call.resolve(r)
+    }
+
+    private fun loraConnect(call: Call) {
+        val id = call.getString("id", "")
+        if (id.isEmpty()) {
+            call.reject("id")
+            return
+        }
+        engine.lora()?.connectOwn(id)
+        call.resolve()
+    }
+
+    private fun loraDisconnect(call: Call) {
+        engine.lora()?.disconnect()
+        call.resolve()
+    }
+
+    private fun loraAuto(call: Call) {
+        engine.lora()?.setAuto(call.getBoolean("enabled", true))
+        call.resolve()
     }
 
     private fun start(call: Call) {

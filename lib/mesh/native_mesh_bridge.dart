@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show immutable;
 import 'package:flutter/services.dart';
 
 import '../util/byte_encoding.dart';
@@ -34,6 +35,97 @@ class MeshError implements Exception {
   String toString() => 'MeshError($code): $message';
 }
 
+@immutable
+class LoraRadio {
+  const LoraRadio({required this.id, required this.name, required this.link});
+
+  final String id;
+  final String name;
+  final String link;
+}
+
+@immutable
+class LoraStatus {
+  const LoraStatus({
+    required this.state,
+    this.radioName,
+    this.link,
+    this.own = false,
+    this.auto = true,
+    this.hopLimit = 5,
+  });
+
+  factory LoraStatus.fromJson(Map m) {
+    final radio = m['radio'];
+    return LoraStatus(
+      state: m['state'] as String? ?? 'off',
+      radioName: radio is Map ? radio['name'] as String? : null,
+      link: m['link'] as String?,
+      own: m['own'] == true,
+      auto: m['auto'] != false,
+      hopLimit: (m['hopLimit'] as num?)?.toInt() ?? 5,
+    );
+  }
+
+  static const off = LoraStatus(state: 'off');
+
+  final String state;
+  final String? radioName;
+  final String? link;
+  final bool own;
+  final bool auto;
+  final int hopLimit;
+}
+
+@immutable
+class LoraInfo {
+  const LoraInfo({
+    required this.state,
+    required this.permitted,
+    required this.scannedAt,
+    required this.seen,
+    required this.error,
+    required this.tx,
+    required this.rx,
+  });
+
+  factory LoraInfo.fromJson(Map m) => LoraInfo(
+    state: m['state'] as String? ?? 'off',
+    permitted: m['permitted'] == true,
+    scannedAt: (m['scannedAt'] as num?)?.toInt() ?? 0,
+    seen: [
+      for (final r in m['seen'] is List ? m['seen'] as List : const [])
+        if (r is Map)
+          LoraRadio(
+            id: r['id'] as String? ?? '',
+            name: r['name'] as String? ?? '',
+            link: r['link'] as String? ?? '',
+          ),
+    ],
+    error: m['error'] as String? ?? '',
+    tx: (m['tx'] as num?)?.toInt() ?? 0,
+    rx: (m['rx'] as num?)?.toInt() ?? 0,
+  );
+
+  static const empty = LoraInfo(
+    state: 'off',
+    permitted: false,
+    scannedAt: 0,
+    seen: [],
+    error: '',
+    tx: 0,
+    rx: 0,
+  );
+
+  final String state;
+  final bool permitted;
+  final int scannedAt;
+  final List<LoraRadio> seen;
+  final String error;
+  final int tx;
+  final int rx;
+}
+
 abstract interface class Mesh {
   bool get isNative;
   bool get devCrypto;
@@ -64,6 +156,12 @@ abstract interface class Mesh {
   Future<void> devDisconnect(String node, String medium);
   Future<String> getDeviceInfo();
   Future<({bool coded, bool extended})> getBleCaps();
+  Future<LoraStatus> loraStatus();
+  Future<LoraInfo> loraInfo();
+  Future<List<LoraRadio>> loraScan();
+  Future<void> loraConnect(String id);
+  Future<void> loraDisconnect();
+  Future<void> loraAuto(bool enabled);
   Future<List<InboxItem>> drainInbox();
   Future<bool> isLocked();
   Future<void> keepAwake(bool on);
@@ -308,6 +406,51 @@ class MeshBridge implements Mesh {
       return (coded: false, extended: false);
     }
   }
+
+  @override
+  Future<LoraStatus> loraStatus() async {
+    try {
+      return LoraStatus.fromJson(_map(await _call('loraStatus')));
+    } catch (_) {
+      return LoraStatus.off;
+    }
+  }
+
+  @override
+  Future<LoraInfo> loraInfo() async {
+    try {
+      return LoraInfo.fromJson(_map(await _call('loraInfo')));
+    } catch (_) {
+      return LoraInfo.empty;
+    }
+  }
+
+  @override
+  Future<List<LoraRadio>> loraScan() async {
+    try {
+      return _maps(_map(await _call('loraScan'))['radios'])
+          .map(
+            (r) => LoraRadio(
+              id: r['id'] as String,
+              name: r['name'] as String,
+              link: r['link'] as String? ?? 'ble',
+            ),
+          )
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  @override
+  Future<void> loraConnect(String id) => _ignore('loraConnect', {'id': id});
+
+  @override
+  Future<void> loraDisconnect() => _ignore('loraDisconnect');
+
+  @override
+  Future<void> loraAuto(bool enabled) =>
+      _ignore('loraAuto', {'enabled': enabled});
 
   @override
   Future<List<InboxItem>> drainInbox() async {

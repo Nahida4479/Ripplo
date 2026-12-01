@@ -14,6 +14,7 @@ import io.github.nahida4479.ripplo.transport.Link
 import io.github.nahida4479.ripplo.transport.Transport
 import io.github.nahida4479.ripplo.transport.ble.BleTransport
 import io.github.nahida4479.ripplo.transport.lan.LanTransport
+import io.github.nahida4479.ripplo.transport.lora.LoraTransport
 import io.github.nahida4479.ripplo.transport.wifiaware.WifiAwareTransport
 import io.github.nahida4479.ripplo.transport.wifidirect.WifiDirectTransport
 import java.nio.ByteBuffer
@@ -31,6 +32,7 @@ internal class MeshEngine private constructor(internal val ctx: Context) : Route
     interface Listener {
         fun onPacket(packet: ByteArray, from: String)
         fun onNeighbor(node: String, up: Boolean, medium: String, kbps: Long)
+        fun onLora() {}
     }
 
     internal val rx: ExecutorService = Executors.newSingleThreadExecutor { r -> daemon(r, "ripplo-rx") }
@@ -110,6 +112,7 @@ internal class MeshEngine private constructor(internal val ctx: Context) : Route
         if (Build.VERSION.SDK_INT >= 29) transports.add(WifiAwareTransport(ctx, this))
         transports.add(BleTransport(ctx, this))
         transports.add(LanTransport(ctx, this))
+        transports.add(LoraTransport(ctx, this))
         try {
             val k = Class.forName("io.github.nahida4479.ripplo.transport.nearby.NearbyTransport")
             transports.add(k.getDeclaredConstructor(Context::class.java, MeshEngine::class.java).newInstance(ctx, this) as Transport)
@@ -277,6 +280,12 @@ internal class MeshEngine private constructor(internal val ctx: Context) : Route
         emitNeighbor(node, true, best.medium, best.kbps)
     }
 
+    internal fun loraChanged() {
+        listener?.onLora()
+    }
+
+    internal fun lora(): LoraTransport? = transports.toList().firstOrNull { it is LoraTransport } as LoraTransport?
+
     private fun emitNeighbor(node: String, up: Boolean, medium: String, kbps: Long) {
         listener?.onNeighbor(node, up, medium, kbps)
     }
@@ -381,7 +390,7 @@ internal class MeshEngine private constructor(internal val ctx: Context) : Route
     private fun sendPing(link: Link) {
         if (link.node == null || !link.alive.get()) return
         val now = System.nanoTime()
-        val slow = link.medium == "ble" || link.medium == "l2cap" || link.note.contains("coded")
+        val slow = link.medium == "ble" || link.medium == "l2cap" || link.medium == "lora" || link.note.contains("coded")
         val probe = !slow && (link.probeAt == 0L || now - link.probeAt > PROBE_NANOS)
         val filler = if (probe) 16384 else 0
         val b = ByteBuffer.allocate(16 + filler)
@@ -567,7 +576,24 @@ internal class MeshEngine private constructor(internal val ctx: Context) : Route
         byNode[node]?.joinToString(", ") { it.medium + (if (it.note.isEmpty()) "" else " (" + it.note + ")") }
     } ?: "none"
 
+    private fun forceLora(node: String): String? {
+        val l = lora()
+        if (l == null || !l.linked()) return "Forced lora to ${node.take(8)} failed: no LoRa radio is connected (state ${l?.state() ?: "none"})"
+        synchronized(forceLock) {
+            forceNode = node
+            forceSpec = "lora"
+            forceDialAt = 0L
+            forceDial = 0L
+            forceUntil = System.currentTimeMillis() + FORCE_HOLD_MS
+        }
+        val doomed = synchronized(lock) { byNode[node]?.let { ArrayList(it) } ?: ArrayList<Link>() }
+        Diag.stage("force", node, "linked", "lora forced: closing ${doomed.size} direct links, messages to this phone now travel over LoRa only until Close")
+        for (k in doomed) k.close()
+        return null
+    }
+
     fun forceConnect(node: String, spec: String): String? {
+        if (spec == "lora") return forceLora(node)
         val p = spec.split(":", limit = 2)
         val t = transports.toList().firstOrNull { it.name() == p[0] }
             ?: return "Forced $spec to ${node.take(8)} failed: transport ${p[0]} does not exist in this build"
@@ -656,6 +682,7 @@ internal class MeshEngine private constructor(internal val ctx: Context) : Route
                 o.put("node", node)
                 o.put("medium", links[0].medium)
                 o.put("kbps", links[0].kbps)
+                if (links[0].medium == "lora") o.put("name", lora()?.radioName() ?: "")
                 o.put("rttMs", links[0].rttMs)
                 val ls = JSONArray()
                 for (l in links) ls.put(JSONObject().put("medium", l.medium).put("kbps", l.kbps).put("rttMs", l.rttMs).put("outbound", l.outbound).put("note", l.note))
@@ -693,6 +720,7 @@ internal class MeshEngine private constructor(internal val ctx: Context) : Route
         internal fun nominalKbps(medium: String): Long = when (medium) {
             "lan", "wifi-aware", "wifi-direct" -> 20000
             "l2cap" -> 300
+            "lora" -> 1
             else -> 50
         }
 

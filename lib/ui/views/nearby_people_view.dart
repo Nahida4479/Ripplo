@@ -22,6 +22,7 @@ const Map<String, String> _medium = {
   'wifi-aware': 'Wi-Fi Aware',
   'multipeer': 'Multipeer',
   'l2cap': 'BLE',
+  'lora': 'LoRa',
 };
 
 String _mediumName(Object? m) => _medium['$m'.toLowerCase()] ?? '$m';
@@ -440,7 +441,11 @@ class _PeopleViewState extends State<PeopleView> {
     final card = n['card'];
     final cm = card is Map ? card : null;
     final cid = cm == null ? null : '${cm['id']}';
-    final name = n.bridge ? t('bridge') : _nameOf(n);
+    final name = n.lora
+        ? (n.loraName.isEmpty ? t('loraTitle') : n.loraName)
+        : n.bridge
+        ? t('bridge')
+        : _nameOf(n);
     final chips = _chips(n);
     Widget? action;
     if (n.bridge) {

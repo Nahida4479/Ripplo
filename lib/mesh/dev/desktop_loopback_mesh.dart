@@ -402,6 +402,67 @@ class DevMesh implements Mesh {
   Future<({bool coded, bool extended})> getBleCaps() async =>
       (coded: false, extended: false);
 
+  LoraStatus _lora = const LoraStatus(state: 'off');
+
+  void _setLora(LoraStatus v) {
+    _lora = v;
+    _emit('lora', {
+      'state': v.state,
+      if (v.radioName != null) 'radio': {'id': 'dev', 'name': v.radioName},
+      if (v.link != null) 'link': v.link,
+      'own': v.own,
+      'auto': v.auto,
+      'hopLimit': v.hopLimit,
+    });
+  }
+
+  @override
+  Future<LoraStatus> loraStatus() async => _lora;
+
+  @override
+  Future<LoraInfo> loraInfo() async => LoraInfo(
+    state: _lora.state,
+    permitted: true,
+    scannedAt: _lora.state == 'off' ? 0 : DateTime.now().millisecondsSinceEpoch,
+    seen: _lora.state == 'off'
+        ? const []
+        : const [LoraRadio(id: 'dev', name: 'Meshtastic_dev', link: 'ble')],
+    error: '',
+    tx: 0,
+    rx: 0,
+  );
+
+  @override
+  Future<List<LoraRadio>> loraScan() async => const [
+    LoraRadio(id: 'dev', name: 'Meshtastic_dev', link: 'ble'),
+  ];
+
+  @override
+  Future<void> loraConnect(String id) async => _setLora(
+    LoraStatus(
+      state: 'connected',
+      radioName: 'Meshtastic_dev',
+      link: 'ble',
+      own: true,
+      auto: _lora.auto,
+    ),
+  );
+
+  @override
+  Future<void> loraDisconnect() async =>
+      _setLora(LoraStatus(state: 'off', auto: _lora.auto));
+
+  @override
+  Future<void> loraAuto(bool enabled) async => _setLora(
+    LoraStatus(
+      state: _lora.state,
+      radioName: _lora.radioName,
+      link: _lora.link,
+      own: _lora.own,
+      auto: enabled,
+    ),
+  );
+
   @override
   Future<List<InboxItem>> drainInbox() async => [];
 

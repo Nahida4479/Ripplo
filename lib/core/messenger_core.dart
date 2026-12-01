@@ -637,9 +637,15 @@ abstract class _Base {
       byed.remove(node);
       return;
     }
+    final lora = medium == 'lora';
+    if (lora) bridges.add(node);
     if (i >= 0) {
       final n = state.neighbors[i];
       n['medium'] = medium;
+      if (lora) {
+        n['lora'] = true;
+        n['name'] = e['name'] as String? ?? '';
+      }
       n['kbps'] = kbps;
       n['rttMs'] = rttMs;
       if (!truthy(n['card']) &&
@@ -656,6 +662,8 @@ abstract class _Base {
             'kbps': kbps,
             'rttMs': rttMs,
             if (bridges.contains(node)) 'bridge': true,
+            if (lora) 'lora': true,
+            if (lora) 'name': e['name'] as String? ?? '',
           }),
         ),
       );
@@ -673,6 +681,7 @@ abstract class _Base {
         final cur = state.neighbors.where((n) => n.node == node).firstOrNull;
         if (fresh?['links'] != null && cur != null) {
           cur['links'] = fresh!['links'];
+          if (fresh['name'] is String) cur['name'] = fresh['name'];
         }
       }),
     );
@@ -680,7 +689,7 @@ abstract class _Base {
     if (nb['card'] == null && helloCards.containsKey(node)) {
       nb['card'] = helloCards[node];
     }
-    if (i < 0) sendHello(node, nb['card'] == null);
+    if (i < 0 && !lora) sendHello(node, nb['card'] == null);
   }
 
   void onPacket(Uint8List bytes, String? from) {

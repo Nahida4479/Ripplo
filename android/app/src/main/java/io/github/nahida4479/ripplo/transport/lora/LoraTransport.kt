@@ -1,0 +1,234 @@
+package io.github.nahida4479.ripplo.transport.lora
+
+import android.content.Context
+import io.github.nahida4479.ripplo.mesh.MeshEngine
+import io.github.nahida4479.ripplo.platform.Diag
+import io.github.nahida4479.ripplo.transport.Transport
+import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
+import org.json.JSONArray
+import org.json.JSONObject
+
+internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, engine) {
+    companion object {
+        const val RETRY_MS = 60000L
+        const val FAIL_MS = 10L * 60L * 1000L
+        const val HELLO_MS = 30000L
+    }
+
+    private val prefs = ctx.getSharedPreferences("ripplo_lora", Context.MODE_PRIVATE)
+    private val scan = LoraScan(ctx)
+    private val failed = ConcurrentHashMap<String, Long>()
+    @Volatile private var state = "off"
+    @Volatile private var session: LoraSession? = null
+    @Volatile private var link: LoraLink? = null
+    @Volatile private var radio: LoraRadio? = null
+    @Volatile private var sessionOwn = false
+    @Volatile private var sessionAt = 0L
+    @Volatile private var busy = false
+    @Volatile private var retryAt = 0L
+    @Volatile private var seenRadios: List<LoraFound> = emptyList()
+    @Volatile private var scannedAt = 0L
+    @Volatile private var lastError = ""
+    private val tx = AtomicLong()
+    private val rx = AtomicLong()
+
+    override fun name(): String = "lora"
+
+    private fun own(): String? = prefs.getString("own", null)
+
+    fun state(): String = state
+
+    fun linked(): Boolean = state == "connected" && link?.alive?.get() == true
+
+    fun radioName(): String = radio?.name ?: ""
+
+    fun info(): JSONObject {
+        val seen = JSONArray()
+        for (f in seenRadios) seen.put(JSONObject().put("id", f.id).put("name", f.name).put("link", f.link))
+        return JSONObject().put("state", state).put("permitted", scan.permitted()).put("scannedAt", scannedAt)
+            .put("seen", seen).put("error", lastError).put("tx", tx.get()).put("rx", rx.get())
+    }
+
+    fun auto(): Boolean = prefs.getBoolean("auto", true)
+
+    override fun startImpl() {
+        state = if (auto() || own() != null) "scanning" else "off"
+    }
+
+    override fun stopImpl() {
+        session?.end()
+        state = "off"
+    }
+
+    override fun tickImpl() {
+        val s = session
+        if (s != null) {
+            if (!s.ready && System.currentTimeMillis() - sessionAt > HELLO_MS) {
+                Diag.w("lora radio did not finish its handshake")
+                radio?.let { failed[it.id] = System.currentTimeMillis() + FAIL_MS }
+                s.end()
+            }
+            return
+        }
+        if (busy || System.currentTimeMillis() < retryAt) return
+        if (own() == null && !auto()) {
+            state = "off"
+            return
+        }
+        busy = true
+        Thread({
+            try {
+                attempt()
+            } finally {
+                busy = false
+            }
+        }, "ripplo-lora").also { it.isDaemon = true }.start()
+    }
+
+    private fun attempt() {
+        state = "scanning"
+        changed()
+        val found = pick()
+        if (found == null) {
+            retryAt = System.currentTimeMillis() + RETRY_MS
+            return
+        }
+        state = "connecting"
+        changed()
+        val isOwn = found.id == own()
+        val s = LoraSession(isOwn, { ready(isOwn) }, { p ->
+            rx.incrementAndGet()
+            link?.fromAir(p)
+        }, { ended() })
+        session = s
+        sessionAt = System.currentTimeMillis()
+        try {
+            val r = try {
+                open(found, s)
+            } catch (e: IOException) {
+                fallback(found, s) ?: throw e
+            }
+            radio = r
+            s.attach(r)
+        } catch (e: IOException) {
+            Diag.w("lora connect ${found.link} failed: $e")
+            lastError = "${found.link} ${found.name}: ${e.message}"
+            failed[found.id] = System.currentTimeMillis() + FAIL_MS
+            s.end()
+            retryAt = System.currentTimeMillis() + RETRY_MS
+        }
+    }
+
+    private fun pick(): LoraFound? {
+        val own = own()
+        val ble = scan.ble(6000)
+        val now = System.currentTimeMillis()
+        scannedAt = now
+        seenRadios = ble
+        failed.entries.removeIf { it.value < now }
+        if (own != null) {
+            ble.firstOrNull { it.id == own }?.let { return it }
+            val tail = prefs.getString("ownName", null)?.takeLast(4)?.lowercase()
+            val lan = scan.lan(3000)
+            seenRadios = ble + lan
+            lan.firstOrNull { tail != null && it.name.lowercase().contains(tail) }?.let { return it }
+        }
+        if (!auto()) return null
+        val lan = scan.lan(3000)
+        seenRadios = ble + lan
+        return ble.firstOrNull { !failed.containsKey(it.id) } ?: lan.firstOrNull { !failed.containsKey(it.id) }
+    }
+
+    private fun open(f: LoraFound, s: LoraSession): LoraRadio {
+        if (f.link == "ble") return LoraBle.connect(ctx, f.id.removePrefix("ble:"), s)
+        val hostPort = f.id.removePrefix("tcp:")
+        return LoraTcp.connect(hostPort.substringBeforeLast(":"), hostPort.substringAfterLast(":").toInt(), s)
+    }
+
+    private fun fallback(f: LoraFound, s: LoraSession): LoraRadio? {
+        if (f.link != "ble") return null
+        val tail = f.name.takeLast(4).lowercase()
+        val lan = scan.lan(3000)
+        val match = lan.firstOrNull { it.name.lowercase().contains(tail) } ?: return null
+        Diag.i("lora radio busy over ble, trying wi-fi")
+        return try {
+            open(match, s)
+        } catch (e: IOException) {
+            null
+        }
+    }
+
+    private fun ready(isOwn: Boolean) {
+        val r = radio ?: return
+        sessionOwn = isOwn
+        if (isOwn) prefs.edit().putString("ownName", r.name).apply()
+        val l = LoraLink(engine) { p ->
+            val ok = session?.send(p) ?: false
+            if (ok) tx.incrementAndGet()
+            ok
+        }
+        link = l
+        state = "connected"
+        engine.addLink(l)
+        changed()
+    }
+
+    private fun ended() {
+        link?.close()
+        link = null
+        radio = null
+        session = null
+        sessionOwn = false
+        retryAt = System.currentTimeMillis() + 15000L
+        state = if (running && (auto() || own() != null)) "scanning" else "off"
+        changed()
+    }
+
+    private fun changed() {
+        engine.loraChanged()
+    }
+
+    fun connectOwn(id: String) {
+        prefs.edit().putString("own", id).remove("ownName").apply()
+        failed.remove(id)
+        retryAt = 0L
+        session?.end()
+    }
+
+    fun disconnect() {
+        val r = radio
+        prefs.edit().remove("own").remove("ownName").apply()
+        if (r != null) failed[r.id] = System.currentTimeMillis() + FAIL_MS
+        session?.end()
+    }
+
+    fun setAuto(on: Boolean) {
+        prefs.edit().putBoolean("auto", on).apply()
+        if (!on && !sessionOwn) session?.end()
+        retryAt = 0L
+    }
+
+    fun scanRadios(): JSONArray {
+        val out = JSONArray()
+        val seen = HashSet<String>()
+        for (f in scan.ble(5000) + scan.lan(3000)) {
+            if (seen.add(f.id)) out.put(JSONObject().put("id", f.id).put("name", f.name).put("link", f.link))
+        }
+        return out
+    }
+
+    fun status(): JSONObject {
+        val o = JSONObject().put("state", state).put("auto", auto()).put("hopLimit", LoraProto.HOP_LIMIT)
+        val r = radio
+        if (r != null && state == "connected") {
+            o.put("radio", JSONObject().put("id", r.id).put("name", r.name))
+            o.put("link", r.link)
+            o.put("own", sessionOwn)
+        } else {
+            o.put("own", false)
+        }
+        return o
+    }
+}
