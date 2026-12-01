@@ -35,6 +35,7 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
     @Volatile private var scanNote = ""
     @Volatile private var surveyRadios: List<LoraFound> = emptyList()
     @Volatile private var surveyAt = 0L
+    @Volatile private var surveyBle: List<LoraFound> = emptyList()
     @Volatile private var surveying = false
     private val tx = AtomicLong()
     private val rx = AtomicLong()
@@ -108,6 +109,7 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
         changed()
         val found = pick()
         if (found == null) {
+            Diag.i("lora no radio found (own=${own() ?: "none"} auto=${auto()} ${scanNote}); if the Meshtastic app is connected to the radio, close it: a radio talks to one phone at a time")
             retryAt = System.currentTimeMillis() + RETRY_MS
             if (own() != null) {
                 lastError = "radio not found nearby"
@@ -116,6 +118,7 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
             return
         }
         state = "connecting"
+        Diag.stage("lora", "", "started", "connecting ${found.link} ${found.name} ${found.id}")
         changed()
         val isOwn = found.id == own()
         val s = LoraSession(isOwn, { ready(isOwn) }, { p ->
@@ -143,7 +146,8 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
 
     private fun pick(): LoraFound? {
         val own = own()
-        val ble = scan.ble(6000)
+        // a survey that has just finished already holds a fresh scan, and scans may not overlap
+        val ble = if (System.currentTimeMillis() - surveyAt < 20000L) surveyBle else scan.ble(6000)
         noteScan()
         val now = System.currentTimeMillis()
         scannedAt = now
@@ -198,6 +202,7 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
         }
         link = l
         state = "connected"
+        Diag.stage("lora", "", "linked", "radio ${r.name} ready over ${r.link}")
         engine.addLink(l)
         changed()
     }
@@ -244,6 +249,7 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
         val all = LinkedHashMap<String, LoraFound>()
         for (f in ble + scan.lan(3000)) all.putIfAbsent(f.id, f)
         val list = all.values.toList()
+        surveyBle = ble
         surveyRadios = list
         seenRadios = list
         surveyAt = System.currentTimeMillis()

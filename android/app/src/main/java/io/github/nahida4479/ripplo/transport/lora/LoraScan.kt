@@ -19,6 +19,32 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
 internal class LoraScan(private val ctx: Context) {
+    companion object {
+        // Android silently downgrades an app that starts more than 5 scans in 30 s to an opportunistic scan that
+        // returns nothing, and BleTransport already spends 2 of them, so LoRa gets a small budget of its own.
+        private const val WINDOW_MS = 30000L
+        private const val MAX_STARTS = 3
+        private val scanLock = Any()
+        private val starts = ArrayList<Long>()
+
+        private fun awaitSlot() {
+            while (true) {
+                val wait = synchronized(starts) {
+                    val now = System.currentTimeMillis()
+                    starts.removeAll { now - it >= WINDOW_MS }
+                    if (starts.size < MAX_STARTS) {
+                        starts.add(now)
+                        0L
+                    } else {
+                        WINDOW_MS - (now - starts[0]) + 50L
+                    }
+                }
+                if (wait <= 0L) return
+                Diag.i("lora scan waiting ${wait}ms for a free scan slot")
+                Thread.sleep(wait)
+            }
+        }
+    }
 
     private fun has(p: String) = ctx.checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
 
@@ -72,9 +98,11 @@ internal class LoraScan(private val ctx: Context) {
             override fun onScanFailed(code: Int) {
                 Diag.w("lora ble scan failed $code")
                 scanError = "scan failed $code"
+                Diag.stage("lora", "", "failed", "ble scan errorCode=$code")
             }
         }
         val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
+        awaitSlot()
         scanner.startScan(filters, settings, cb)
         try {
             Thread.sleep(ms)
@@ -86,21 +114,21 @@ internal class LoraScan(private val ctx: Context) {
         }
     }
 
-    fun ble(ms: Long): List<LoraFound> {
+    fun ble(ms: Long): List<LoraFound> = synchronized(scanLock) {
         val found = LinkedHashMap<String, LoraFound>()
         val all = HashSet<String>()
         scanError = ""
         try {
             if (!permitted()) {
                 scanError = "permission missing"
-                return emptyList()
+                return@synchronized emptyList()
             }
             val adapter = (ctx.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter
             if (adapter == null || !adapter.isEnabled) {
                 scanError = "bluetooth off"
-                return emptyList()
+                return@synchronized emptyList()
             }
-            val scanner = adapter.bluetoothLeScanner ?: return emptyList()
+            val scanner = adapter.bluetoothLeScanner ?: return@synchronized emptyList()
             val filter = ScanFilter.Builder().setServiceUuid(ParcelUuid(LoraBle.SERVICE)).build()
             sweep(scanner, listOf(filter), ms / 2, all, found)
             if (found.isEmpty()) sweep(scanner, emptyList(), ms / 2, all, found)
@@ -109,7 +137,9 @@ internal class LoraScan(private val ctx: Context) {
             scanError = "scan error ${e.message}"
         }
         seenBle = all.size
-        return synchronized(found) { found.values.toList() }
+        val out = synchronized(found) { found.values.toList() }
+        Diag.i("lora ble scan: ${all.size} devices, ${out.size} meshtastic" + out.joinToString("") { " [${it.name} ${it.id}]" })
+        out
     }
 
     fun lan(ms: Long): List<LoraFound> {
