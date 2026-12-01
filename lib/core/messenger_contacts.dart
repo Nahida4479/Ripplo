@@ -70,6 +70,7 @@ mixin _Contacts on _Base {
       );
     }
     final c = contactOf(f)!;
+    if (fromLora) c['loraAt'] = now();
     final fresh = c.request == 'in' && !truthy(c['notified']);
     if (truthy(c.cardSent) && !c.cardAck) {
       c.cardAck = true;

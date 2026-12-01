@@ -413,6 +413,9 @@ class ChatViewState extends State<ChatView> {
       }
       return out.join(' + ');
     }
+    if (c != null && c.loraAt > 0 && js.now() - c.loraAt < 30 * 60000) {
+      return t('viaLora');
+    }
     for (final p in st.people) {
       if (p.id == cid) {
         return js.now() - p.seenAt < 10 * 60000

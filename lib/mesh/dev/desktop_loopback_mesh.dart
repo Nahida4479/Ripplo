@@ -413,6 +413,8 @@ class DevMesh implements Mesh {
       'own': v.own,
       'auto': v.auto,
       'hopLimit': v.hopLimit,
+      'nearby': v.nearby,
+      'surveyAt': v.surveyAt,
     });
   }
 
@@ -433,9 +435,20 @@ class DevMesh implements Mesh {
   );
 
   @override
-  Future<List<LoraRadio>> loraScan() async => const [
-    LoraRadio(id: 'dev', name: 'Meshtastic_dev', link: 'ble'),
-  ];
+  Future<List<LoraRadio>> loraScan() async {
+    _setLora(
+      LoraStatus(
+        state: _lora.state,
+        radioName: _lora.radioName,
+        link: _lora.link,
+        own: _lora.own,
+        auto: _lora.auto,
+        nearby: 1,
+        surveyAt: DateTime.now().millisecondsSinceEpoch,
+      ),
+    );
+    return const [LoraRadio(id: 'dev', name: 'Meshtastic_dev', link: 'ble')];
+  }
 
   @override
   Future<void> loraConnect(String id) async => _setLora(
@@ -445,12 +458,20 @@ class DevMesh implements Mesh {
       link: 'ble',
       own: true,
       auto: _lora.auto,
+      nearby: _lora.nearby,
+      surveyAt: _lora.surveyAt,
     ),
   );
 
   @override
-  Future<void> loraDisconnect() async =>
-      _setLora(LoraStatus(state: 'off', auto: _lora.auto));
+  Future<void> loraDisconnect() async => _setLora(
+    LoraStatus(
+      state: 'off',
+      auto: _lora.auto,
+      nearby: _lora.nearby,
+      surveyAt: _lora.surveyAt,
+    ),
+  );
 
   @override
   Future<void> loraAuto(bool enabled) async => _setLora(
@@ -460,6 +481,8 @@ class DevMesh implements Mesh {
       link: _lora.link,
       own: _lora.own,
       auto: enabled,
+      nearby: _lora.nearby,
+      surveyAt: _lora.surveyAt,
     ),
   );
 

@@ -21,6 +21,7 @@ extension type Contact(ObsMap m) implements ObsMap {
   String get name => m['name'] as String? ?? '';
   set name(String v) => m['name'] = v;
   String? get ik => m['ik'] as String?;
+  int get loraAt => (m['loraAt'] as num?)?.toInt() ?? 0;
   String? get card => m['card'] as String?;
   set card(String? v) => m.put('card', v);
   String get verification => m['verification'] as String? ?? 'none';

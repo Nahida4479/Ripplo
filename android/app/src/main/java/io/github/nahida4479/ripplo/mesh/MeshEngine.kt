@@ -33,6 +33,7 @@ internal class MeshEngine private constructor(internal val ctx: Context) : Route
         fun onPacket(packet: ByteArray, from: String)
         fun onNeighbor(node: String, up: Boolean, medium: String, kbps: Long)
         fun onLora() {}
+        fun onLoraReach(dest: String) {}
     }
 
     internal val rx: ExecutorService = Executors.newSingleThreadExecutor { r -> daemon(r, "ripplo-rx") }
@@ -426,6 +427,10 @@ internal class MeshEngine private constructor(internal val ctx: Context) : Route
         for (l in links) if (!l.stale(now) && l.send(bytes)) return true
         for (l in links) if (l.stale(now) && l.send(bytes)) return true
         return false
+    }
+
+    override fun routed(dest: String, via: String) {
+        if (via == Packet.hex(io.github.nahida4479.ripplo.transport.lora.LoraLink.TAG)) listener?.onLoraReach(dest)
     }
 
     override fun neighbors(): List<String> = synchronized(lock) { ArrayList(byNode.keys) }

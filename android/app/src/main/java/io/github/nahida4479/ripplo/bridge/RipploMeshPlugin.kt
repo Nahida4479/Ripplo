@@ -493,6 +493,10 @@ class RipploMeshPlugin :
         emit("neighbor", o)
     }
 
+    override fun onLoraReach(dest: String) {
+        emit("loraReach", JSONObject().put("dest", dest))
+    }
+
     override fun onLora() {
         emit("lora", engine.lora()?.status() ?: JSONObject().put("state", "off").put("auto", false).put("own", false).put("hopLimit", 5))
     }

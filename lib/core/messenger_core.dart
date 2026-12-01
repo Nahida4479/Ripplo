@@ -262,6 +262,7 @@ abstract class _Base {
   bool flushingLogs = false;
   Timer? logTimer;
   bool silentNow = false;
+  bool fromLora = false;
   String searchText = '';
   ObsList<Person>? peopleBase;
   DiscoverRound? discover;
@@ -579,6 +580,7 @@ abstract class _Base {
       ),
     );
     unsubs.add(mesh.on('neighbor', onNeighbor));
+    unsubs.add(mesh.on('loraReach', (e) => onLoraReach('${e['dest']}')));
     unsubs.add(mesh.on('opened', (rec) => enqueue(() => handleOpened(rec))));
     await mesh.start(me.tag);
     fire(mesh.setHello(b64(me.card), state.settings.hidden));
@@ -692,6 +694,19 @@ abstract class _Base {
     if (i < 0 && !lora) sendHello(node, nb['card'] == null);
   }
 
+  bool isLoraNode(String? node) =>
+      node != null && state.neighbors.any((n) => n.node == node && n.lora);
+
+  void onLoraReach(String tag) {
+    for (final v in state.contacts.values) {
+      final c = Contact(v as ObsMap);
+      if (truthy(c.ik) && hex(tagOf(c)) == tag) {
+        c['loraAt'] = now();
+        return;
+      }
+    }
+  }
+
   void onPacket(Uint8List bytes, String? from) {
     Packet p;
     try {
@@ -710,7 +725,15 @@ abstract class _Base {
           enqueue(() => onChunk(p));
         } else if (p.payload[0] == 1 ||
             (mesh.devCrypto && p.payload[0] == 0xee)) {
-          enqueue(() => onSealed(p.payload));
+          final lora = isLoraNode(from);
+          enqueue(() async {
+            fromLora = lora;
+            try {
+              await onSealed(p.payload);
+            } finally {
+              fromLora = false;
+            }
+          });
         }
       case PacketType.ack:
         settle(hex(p.dest), (ok: true, hops: p.hops, error: false));

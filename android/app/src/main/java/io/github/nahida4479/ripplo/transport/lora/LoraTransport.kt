@@ -15,6 +15,7 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
         const val RETRY_MS = 60000L
         const val FAIL_MS = 10L * 60L * 1000L
         const val HELLO_MS = 30000L
+        const val SURVEY_MS = 30L * 60L * 1000L
     }
 
     private val prefs = ctx.getSharedPreferences("ripplo_lora", Context.MODE_PRIVATE)
@@ -32,6 +33,9 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
     @Volatile private var scannedAt = 0L
     @Volatile private var lastError = ""
     @Volatile private var scanNote = ""
+    @Volatile private var surveyRadios: List<LoraFound> = emptyList()
+    @Volatile private var surveyAt = 0L
+    @Volatile private var surveying = false
     private val tx = AtomicLong()
     private val rx = AtomicLong()
 
@@ -64,6 +68,16 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
     }
 
     override fun tickImpl() {
+        if (!busy && !surveying && System.currentTimeMillis() - surveyAt >= SURVEY_MS) {
+            surveying = true
+            Thread({
+                try {
+                    survey()
+                } finally {
+                    surveying = false
+                }
+            }, "ripplo-lora-survey").also { it.isDaemon = true }.start()
+        }
         val s = session
         if (s != null) {
             if (!s.ready && System.currentTimeMillis() - sessionAt > HELLO_MS) {
@@ -224,20 +238,33 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
         retryAt = 0L
     }
 
-    fun scanRadios(): JSONArray {
-        val out = JSONArray()
+    private fun survey(): List<LoraFound> {
         val ble = scan.ble(6000)
         noteScan()
         val all = LinkedHashMap<String, LoraFound>()
-        for (f in ble + scan.bonded() + scan.lan(3000)) all.putIfAbsent(f.id, f)
-        seenRadios = all.values.toList()
-        scannedAt = System.currentTimeMillis()
-        for (f in all.values) out.put(JSONObject().put("id", f.id).put("name", f.name).put("link", f.link))
+        for (f in ble + scan.lan(3000)) all.putIfAbsent(f.id, f)
+        val list = all.values.toList()
+        surveyRadios = list
+        seenRadios = list
+        surveyAt = System.currentTimeMillis()
+        scannedAt = surveyAt
+        changed()
+        return list
+    }
+
+    fun scanRadios(): JSONArray {
+        val out = JSONArray()
+        val list = survey()
+        val ids = HashSet<String>()
+        for (f in list + scan.bonded()) {
+            if (ids.add(f.id)) out.put(JSONObject().put("id", f.id).put("name", f.name).put("link", f.link))
+        }
         return out
     }
 
     fun status(): JSONObject {
         val o = JSONObject().put("state", state).put("auto", auto()).put("hopLimit", LoraProto.HOP_LIMIT).put("error", lastError)
+            .put("nearby", surveyRadios.size).put("surveyAt", surveyAt)
         val r = radio
         if (r != null && state == "connected") {
             o.put("radio", JSONObject().put("id", r.id).put("name", r.name))

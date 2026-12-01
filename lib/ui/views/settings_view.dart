@@ -831,6 +831,14 @@ class _SettingsViewState extends State<SettingsView> {
               _Chip(t(l.link == 'tcp' ? 'loraWifi' : 'loraBluetooth')),
           ],
         ),
+        _hintRow(
+          l.surveyAt == 0
+              ? t('loraNearbyNever')
+              : t('loraNearby', {
+                  'n': '${l.nearby}',
+                  'time': _clock(l.surveyAt),
+                }),
+        ),
         if (l.state != 'connected' && l.error.isNotEmpty)
           _hintRow(t('loraFailed', {'err': l.error})),
         if (l.radioName == null || l.state == 'off') ...[
@@ -862,6 +870,8 @@ class _SettingsViewState extends State<SettingsView> {
                 own: l.own,
                 auto: v,
                 hopLimit: l.hopLimit,
+                nearby: l.nearby,
+                surveyAt: l.surveyAt,
               ),
             );
             unawaited(_mesh.loraAuto(v));

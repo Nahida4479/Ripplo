@@ -6,6 +6,7 @@ internal class Router(private val host: Host, private val selfTag: ByteArray) {
         fun neighbors(): List<String>
         fun deliver(p: Packet, from: String)
         fun persist(p: Packet, from: String): Boolean
+        fun routed(dest: String, via: String) {}
     }
 
     private class Rev(val prev: String, val dest: String, val t: Long) {
@@ -77,7 +78,10 @@ internal class Router(private val host: Host, private val selfTag: ByteArray) {
                 markSeen(p, id)
                 val r = reverse[dest] ?: return 0
                 if (p.type == Packet.ACK) {
-                    if (!fromSelf) routes[r.dest] = Route(from, System.currentTimeMillis())
+                    if (!fromSelf) {
+                        routes[r.dest] = Route(from, System.currentTimeMillis())
+                        host.routed(r.dest, from)
+                    }
                     r.done = true
                 }
                 val q = p.copy()
