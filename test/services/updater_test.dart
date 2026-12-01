@@ -96,6 +96,73 @@ void main() {
     expect(ui.confirm, isNotNull);
   });
 
+  Map<String, Object?> devRelease(int n, {bool pre = true}) => {
+    'tag_name': 'dev-$n',
+    'prerelease': pre,
+    'html_url': 'https://github.com/Nahida4479/Ripplo/releases/tag/dev-$n',
+    'body': '',
+    'assets': [
+      {
+        'name': 'Ripplo-dev-$n.apk',
+        'browser_download_url': 'https://github.com/x/Ripplo-dev-$n.apk',
+        'digest': 'sha256:$hex',
+      },
+    ],
+  };
+
+  Updater makeDev(int build) => Updater(
+    mesh: mesh,
+    state: state,
+    ui: ui,
+    native: true,
+    getJson: (url, {maxAge}) async => respond(url),
+    currentVersion: () async => '1.0.0',
+    isDev: () async => true,
+    currentBuild: () async => build,
+    online: () => online,
+    minCheck: Duration.zero,
+    now: () => clock,
+  );
+
+  test('dev build only follows dev prereleases', () async {
+    final urls = <String>[];
+    respond = (url) {
+      urls.add(url);
+      return [
+        release(digest: 'sha256:$hex'),
+        devRelease(57, pre: false),
+        devRelease(12),
+        devRelease(40),
+      ];
+    };
+    await makeDev(10).checkUpdate();
+    expect(urls.single, contains('per_page'));
+    expect(state.update.latest, 'dev-40');
+    expect(state.update.available, isTrue);
+    expect(state.update.apkUrl, 'https://github.com/x/Ripplo-dev-40.apk');
+  });
+
+  test('dev build ignores main release and equal build', () async {
+    respond = (_) => [release(digest: 'sha256:$hex'), devRelease(40)];
+    await makeDev(40).checkUpdate();
+    expect(state.update.available, isFalse);
+    respond = (_) => [release(digest: 'sha256:$hex')];
+    await makeDev(1).checkUpdate();
+    expect(state.update.available, isFalse);
+  });
+
+  test('main build never reads dev releases', () async {
+    final urls = <String>[];
+    respond = (url) {
+      urls.add(url);
+      return release(digest: 'sha256:$hex');
+    };
+    await make().checkUpdate();
+    expect(urls.single, endsWith('/releases/latest'));
+    expect(devBuild('dev-7'), 7);
+    expect(devBuild('v1.2.3'), -1);
+  });
+
   test('no update when current is latest', () async {
     await make(version: '1.2.3').checkUpdate();
     expect(state.update.available, isFalse);
