@@ -115,9 +115,9 @@ Every transport carries the same byte stream, so one person can be reachable ove
 
 Download `Ripplo-vX.Y.Z.apk` from [Releases](https://github.com/Nahida4479/Ripplo/releases), or from the [official website](https://ripplo.nahida4479.org/).
 
-## IOS
+<!-- ## IOS
 
-The release contains an **unsigned** IPA file (`Ripplo-vX.Y.Z-beta-unsigned-for_developers.ipa`). It has to be signed using [SideStore](https://sidestore.io/).
+The release contains an **unsigned** IPA file (`Ripplo-vX.Y.Z-beta-unsigned-for_developers.ipa`). It has to be signed using [SideStore](https://sidestore.io/). -->
 
 # Contributors
 

@@ -28,45 +28,87 @@ internal class LoraScan(private val ctx: Context) {
         has(Manifest.permission.ACCESS_FINE_LOCATION)
     }
 
-    fun ble(ms: Long): List<LoraFound> {
-        val found = LinkedHashMap<String, LoraFound>()
+    @Volatile var seenBle = 0
+        private set
+    @Volatile var scanError = ""
+        private set
+
+    fun bonded(): List<LoraFound> {
+        val out = ArrayList<LoraFound>()
+        if (!permitted()) return out
         try {
-            if (!permitted()) return emptyList()
-            val adapter = (ctx.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter
-            if (adapter == null || !adapter.isEnabled) return emptyList()
-            val scanner = adapter.bluetoothLeScanner ?: return emptyList()
-            val add = { r: ScanResult ->
-                val a = r.device.address
-                val n = r.scanRecord?.deviceName ?: try { r.device.name } catch (e: Exception) { null }
-                synchronized(found) { found[a] = LoraFound("ble:$a", n ?: a, "ble") }
-            }
-            val cb = object : ScanCallback() {
-                override fun onScanResult(type: Int, r: ScanResult) {
-                    add(r)
-                }
-
-                override fun onBatchScanResults(l: MutableList<ScanResult>) {
-                    l.forEach { add(it) }
-                }
-
-                override fun onScanFailed(code: Int) {
-                    Diag.w("lora ble scan failed $code")
-                }
-            }
-            val filter = ScanFilter.Builder().setServiceUuid(ParcelUuid(LoraBle.SERVICE)).build()
-            val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
-            scanner.startScan(listOf(filter), settings, cb)
-            try {
-                Thread.sleep(ms)
-            } finally {
-                try {
-                    scanner.stopScan(cb)
-                } catch (ignored: Exception) {
-                }
+            val adapter = (ctx.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter ?: return out
+            for (d in adapter.bondedDevices) {
+                if (d.type == android.bluetooth.BluetoothDevice.DEVICE_TYPE_CLASSIC) continue
+                out.add(LoraFound("ble:${d.address}", d.name ?: d.address, "ble"))
             }
         } catch (e: Exception) {
-            Diag.w("lora ble scan error $e")
+            Diag.w("lora bonded list error $e")
         }
+        return out
+    }
+
+    private fun sweep(scanner: android.bluetooth.le.BluetoothLeScanner, filters: List<ScanFilter>, ms: Long, all: MutableSet<String>, found: MutableMap<String, LoraFound>) {
+        val add = { r: ScanResult ->
+            val a = r.device.address
+            val hit = r.scanRecord?.serviceUuids?.any { it.uuid == LoraBle.SERVICE } == true
+            synchronized(found) {
+                all.add(a)
+                if (hit || filters.isNotEmpty()) {
+                    val n = r.scanRecord?.deviceName ?: try { r.device.name } catch (e: Exception) { null }
+                    found[a] = LoraFound("ble:$a", n ?: a, "ble")
+                }
+            }
+        }
+        val cb = object : ScanCallback() {
+            override fun onScanResult(type: Int, r: ScanResult) {
+                add(r)
+            }
+
+            override fun onBatchScanResults(l: MutableList<ScanResult>) {
+                l.forEach { add(it) }
+            }
+
+            override fun onScanFailed(code: Int) {
+                Diag.w("lora ble scan failed $code")
+                scanError = "scan failed $code"
+            }
+        }
+        val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
+        scanner.startScan(filters, settings, cb)
+        try {
+            Thread.sleep(ms)
+        } finally {
+            try {
+                scanner.stopScan(cb)
+            } catch (ignored: Exception) {
+            }
+        }
+    }
+
+    fun ble(ms: Long): List<LoraFound> {
+        val found = LinkedHashMap<String, LoraFound>()
+        val all = HashSet<String>()
+        scanError = ""
+        try {
+            if (!permitted()) {
+                scanError = "permission missing"
+                return emptyList()
+            }
+            val adapter = (ctx.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter
+            if (adapter == null || !adapter.isEnabled) {
+                scanError = "bluetooth off"
+                return emptyList()
+            }
+            val scanner = adapter.bluetoothLeScanner ?: return emptyList()
+            val filter = ScanFilter.Builder().setServiceUuid(ParcelUuid(LoraBle.SERVICE)).build()
+            sweep(scanner, listOf(filter), ms / 2, all, found)
+            if (found.isEmpty()) sweep(scanner, emptyList(), ms / 2, all, found)
+        } catch (e: Exception) {
+            Diag.w("lora ble scan error $e")
+            scanError = "scan error ${e.message}"
+        }
+        seenBle = all.size
         return synchronized(found) { found.values.toList() }
     }
 

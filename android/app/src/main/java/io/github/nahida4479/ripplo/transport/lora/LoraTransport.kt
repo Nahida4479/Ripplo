@@ -31,6 +31,7 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
     @Volatile private var seenRadios: List<LoraFound> = emptyList()
     @Volatile private var scannedAt = 0L
     @Volatile private var lastError = ""
+    @Volatile private var scanNote = ""
     private val tx = AtomicLong()
     private val rx = AtomicLong()
 
@@ -48,7 +49,7 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
         val seen = JSONArray()
         for (f in seenRadios) seen.put(JSONObject().put("id", f.id).put("name", f.name).put("link", f.link))
         return JSONObject().put("state", state).put("permitted", scan.permitted()).put("scannedAt", scannedAt)
-            .put("seen", seen).put("error", lastError).put("tx", tx.get()).put("rx", rx.get())
+            .put("seen", seen).put("error", if (lastError.isNotEmpty()) lastError else scanNote).put("tx", tx.get()).put("rx", rx.get())
     }
 
     fun auto(): Boolean = prefs.getBoolean("auto", true)
@@ -124,12 +125,14 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
     private fun pick(): LoraFound? {
         val own = own()
         val ble = scan.ble(6000)
+        noteScan()
         val now = System.currentTimeMillis()
         scannedAt = now
         seenRadios = ble
         failed.entries.removeIf { it.value < now }
         if (own != null) {
             ble.firstOrNull { it.id == own }?.let { return it }
+            scan.bonded().firstOrNull { it.id == own }?.let { return it }
             val tail = prefs.getString("ownName", null)?.takeLast(4)?.lowercase()
             val lan = scan.lan(3000)
             seenRadios = ble + lan
@@ -139,6 +142,10 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
         val lan = scan.lan(3000)
         seenRadios = ble + lan
         return ble.firstOrNull { !failed.containsKey(it.id) } ?: lan.firstOrNull { !failed.containsKey(it.id) }
+    }
+
+    private fun noteScan() {
+        scanNote = if (scan.scanError.isNotEmpty()) scan.scanError else "ble devices in range: ${scan.seenBle}"
     }
 
     private fun open(f: LoraFound, s: LoraSession): LoraRadio {
@@ -212,10 +219,13 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
 
     fun scanRadios(): JSONArray {
         val out = JSONArray()
-        val seen = HashSet<String>()
-        for (f in scan.ble(5000) + scan.lan(3000)) {
-            if (seen.add(f.id)) out.put(JSONObject().put("id", f.id).put("name", f.name).put("link", f.link))
-        }
+        val ble = scan.ble(6000)
+        noteScan()
+        val all = LinkedHashMap<String, LoraFound>()
+        for (f in ble + scan.bonded() + scan.lan(3000)) all.putIfAbsent(f.id, f)
+        seenRadios = all.values.toList()
+        scannedAt = System.currentTimeMillis()
+        for (f in all.values) out.put(JSONObject().put("id", f.id).put("name", f.name).put("link", f.link))
         return out
     }
 

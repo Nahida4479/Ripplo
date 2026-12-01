@@ -356,6 +356,21 @@ class _SettingsViewState extends State<SettingsView> {
     if (on) _loadDev();
   }
 
+  bool _loraScanning = false;
+
+  Future<void> _loraDevScan() async {
+    setState(() => _loraScanning = true);
+    await _mesh.loraScan();
+    if (mounted) setState(() => _loraScanning = false);
+    await _loadDev();
+  }
+
+  Future<void> _loraDevConnect(String id) async {
+    await _mesh.loraConnect(id);
+    toast(t('loraConnecting'));
+    await _loadDev();
+  }
+
   Future<void> _loadDev() async {
     final tr = await _mesh.getTransports();
     final caps = await _mesh.getBleCaps();
@@ -1125,6 +1140,28 @@ class _SettingsViewState extends State<SettingsView> {
                     }),
             ),
           ),
+        ],
+      ),
+      for (final r in i.seen)
+        RRow(
+          children: [
+            Expanded(
+              child: _lbl(
+                '${r.name} · ${t(r.link == 'tcp' ? 'loraWifi' : 'loraBluetooth')}',
+              ),
+            ),
+            _sm(t('devConnectBtn'), () => _loraDevConnect(r.id)),
+          ],
+        ),
+      RRow(
+        children: [
+          _acts([
+            _sm(
+              t('devLoraScanNow'),
+              _loraScanning ? null : _loraDevScan,
+              ghost: true,
+            ),
+          ]),
         ],
       ),
       RRow(
