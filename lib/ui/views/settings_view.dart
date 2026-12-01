@@ -551,9 +551,20 @@ class _SettingsViewState extends State<SettingsView> {
   Widget _val(String text) =>
       Transform.translate(offset: const Offset(0, -1), child: RVal(text));
 
-  Widget _acts(List<Widget> kids) => Expanded(
+  Widget _oneLine(BuildContext context, String label) => Expanded(
+    child: Transform.translate(
+      offset: const Offset(0, -1),
+      child: Text(
+        label,
+        style: rs(context, RipploText.rowLabel),
+        strutStyle: _strut,
+      ),
+    ),
+  );
+
+  Widget _acts(List<Widget> kids, {bool start = false}) => Expanded(
     child: Wrap(
-      alignment: WrapAlignment.end,
+      alignment: start ? WrapAlignment.start : WrapAlignment.end,
       spacing: kRowGap,
       runSpacing: kRowGap,
       children: kids,
@@ -808,6 +819,14 @@ class _SettingsViewState extends State<SettingsView> {
     ),
   );
 
+  Widget _loraAutoRow(bridge.LoraStatus l, ValueChanged<bool> on) => RRow(
+    children: [
+      Lucide(LucideIcons.refreshCw, size: 22, strokeWidth: 1.75),
+      _oneLine(context, t('loraAuto')),
+      RSwitch(value: l.auto, onChanged: on, label: t('loraAuto')),
+    ],
+  );
+
   Widget _loraCard() {
     final l = _lora;
     final on = l.state == 'connected';
@@ -831,16 +850,31 @@ class _SettingsViewState extends State<SettingsView> {
               _Chip(t(l.link == 'tcp' ? 'loraWifi' : 'loraBluetooth')),
           ],
         ),
-        _hintRow(
-          l.surveyAt == 0
-              ? t('loraNearbyNever')
-              : t('loraNearby', {
-                  'n': '${l.nearby}',
-                  'time': _clock(l.surveyAt),
-                }),
+        RRow(
+          children: [
+            Lucide(LucideIcons.search, size: 22, strokeWidth: 1.75),
+            Expanded(
+              child: _hint(
+                l.surveyAt == 0
+                    ? t('loraNearbyNever')
+                    : t('loraNearby', {
+                        'n': '${l.nearby}',
+                        'time': _clock(l.surveyAt),
+                      }),
+                dy: -1,
+              ),
+            ),
+          ],
         ),
         if (l.state != 'connected' && l.error.isNotEmpty)
-          _hintRow(t('loraFailed', {'err': l.error})),
+          RRow(
+            children: [
+              Lucide(LucideIcons.triangleAlert, size: 22, strokeWidth: 1.75),
+              Expanded(
+                child: _hint(t('loraFailed', {'err': l.error}), dy: -1),
+              ),
+            ],
+          ),
         if (l.radioName == null || l.state == 'off') ...[
           _hintRow(t('loraIntro')),
           RRow(
@@ -858,10 +892,11 @@ class _SettingsViewState extends State<SettingsView> {
         ] else ...[
           RRow(
             children: [
-              _twoLine(context, '${t('loraHopLimit')}: ${l.hopLimit}', ''),
+              Lucide(LucideIcons.settings, size: 22, strokeWidth: 1.75),
+              _oneLine(context, '${t('loraHopLimit')}: ${l.hopLimit}'),
             ],
           ),
-          _toggle(t('loraAuto'), '', l.auto, (v) {
+          _loraAutoRow(l, (v) {
             setState(
               () => _lora = bridge.LoraStatus(
                 state: l.state,
@@ -878,13 +913,14 @@ class _SettingsViewState extends State<SettingsView> {
           }),
           RRow(
             children: [
+              Lucide(LucideIcons.cloudOff, size: 22, strokeWidth: 1.75),
               _acts([
                 _sm(
                   t('loraDisconnect'),
                   () => _mesh.loraDisconnect(),
                   ghost: true,
                 ),
-              ]),
+              ], start: true),
             ],
           ),
         ],

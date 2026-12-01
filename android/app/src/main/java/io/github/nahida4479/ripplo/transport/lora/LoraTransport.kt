@@ -146,6 +146,19 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
 
     private fun pick(): LoraFound? {
         val own = own()
+        if (own == null) {
+            if (!auto()) return null
+            // a radio reachable over Wi-Fi is preferred: a Meshtastic radio takes one Bluetooth client at a time,
+            // and this keeps Bluetooth free for the Meshtastic app
+            val wifi = scan.lan(3000)
+            val hit = wifi.firstOrNull { !failed.containsKey(it.id) }
+            if (hit != null) {
+                seenRadios = wifi
+                scannedAt = System.currentTimeMillis()
+                Diag.i("lora radio found over wi-fi: ${hit.name} ${hit.id}")
+                return hit
+            }
+        }
         // a survey that has just finished already holds a fresh scan, and scans may not overlap
         val ble = if (System.currentTimeMillis() - surveyAt < 20000L) surveyBle else scan.ble(6000)
         noteScan()
