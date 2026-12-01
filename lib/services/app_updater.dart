@@ -97,6 +97,20 @@ Future<GhResponse> httpGhFetch(String url, Map<String, String> headers) async {
 Future<String> packageVersion() async =>
     (await PackageInfo.fromPlatform()).version;
 
+Future<bool> packageIsDev() async {
+  try {
+    return (await PackageInfo.fromPlatform()).packageName.endsWith('.dev');
+  } catch (_) {
+    return false;
+  }
+}
+
+Future<int> packageBuild() async =>
+    int.tryParse((await PackageInfo.fromPlatform()).buildNumber) ?? 0;
+
+int devBuild(String tag) =>
+    int.tryParse(RegExp(r'^dev-(\d+)$').firstMatch(tag)?.group(1) ?? '') ?? -1;
+
 class Updater {
   Updater({
     required this.mesh,
@@ -105,6 +119,8 @@ class Updater {
     required this.getJson,
     required this.native,
     this.currentVersion = packageVersion,
+    this.isDev = packageIsDev,
+    this.currentBuild = packageBuild,
     this.online = _yes,
     this.openUrl,
     this.minCheck = const Duration(milliseconds: 800),
@@ -119,6 +135,8 @@ class Updater {
   final GhGet getJson;
   final bool native;
   final Future<String> Function() currentVersion;
+  final Future<bool> Function() isDev;
+  final Future<int> Function() currentBuild;
   final bool Function() online;
   final void Function(String url)? openUrl;
   final Duration minCheck;
@@ -154,15 +172,20 @@ class Updater {
     u.error = null;
     final t0 = _now();
     try {
-      final rel =
-          await (manual
-                  ? getJson('$releasesUrl/latest', maxAge: 60000)
-                  : getJson('$releasesUrl/latest'))
-              as Map;
+      final dev = native && await isDev();
+      final Map? rel = dev
+          ? await _latestDev(manual)
+          : await _latestMain(manual);
+      if (rel == null) {
+        u.checkedAt = _now();
+        return;
+      }
       final tag = '${rel['tag_name']}';
       u.latest = tag.replaceFirst(RegExp(r'^v'), '');
       u.url = rel['html_url'] as String?;
-      u.available = newer(u.latest!, cur);
+      u.available = dev
+          ? devBuild(tag) > await currentBuild()
+          : newer(u.latest!, cur);
       final name = 'Ripplo-$tag.apk';
       final assets = rel['assets'] as List;
       final apk = assets
@@ -180,6 +203,30 @@ class Updater {
       if (left > Duration.zero) await Future<void>.delayed(left);
       u.checking = false;
     }
+  }
+
+  Future<Map> _latestMain(bool manual) async =>
+      (manual
+              ? await getJson('$releasesUrl/latest', maxAge: 60000)
+              : await getJson('$releasesUrl/latest'))
+          as Map;
+
+  Future<Map?> _latestDev(bool manual) async {
+    final url = '$releasesUrl?per_page=30';
+    final list =
+        (manual ? await getJson(url, maxAge: 60000) : await getJson(url))
+            as List;
+    Map? best;
+    var top = -1;
+    for (final r in list) {
+      if (r is! Map || r['prerelease'] != true) continue;
+      final n = devBuild('${r['tag_name']}');
+      if (n > top) {
+        top = n;
+        best = r;
+      }
+    }
+    return best;
   }
 
   void promptUpdate() {
@@ -246,7 +293,9 @@ class Updater {
         i.status = 'offline';
         return;
       }
-      final tag = 'v${await version()}';
+      final tag = await isDev()
+          ? 'dev-${await currentBuild()}'
+          : 'v${await version()}';
       final rel = await getJson('$releasesUrl/tags/$tag', maxAge: _day) as Map;
       final hash = hashOf(rel, 'Ripplo-$tag.apk');
       final ok = hash != null && hash.toLowerCase() == mine.toLowerCase();

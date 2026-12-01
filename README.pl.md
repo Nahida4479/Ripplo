@@ -114,9 +114,9 @@ Każdy transport przenosi ten sam strumień bajtów, więc jedna osoba może by�
 
 Pobierz `Ripplo-vX.Y.Z.apk` z [Releases](https://github.com/Nahida4479/Ripplo/releases). Bądź ze strony z [oficjalnej strony](https://ripplo.nahida4479.org/) 
 
-## IOS
+<!-- ## IOS
 
-Wydanie zawiera **niepodpisany** plik IPA (`Ripplo-vX.Y.Z-beta-unsigned-for_developers.ipa`). Trzeba go podpisać z użyciem [SideStore](https://sidestore.io/). Instrukcja krok po kroku dla SideStore: [nahida4479.github.io/Ripplo/pl/#ios](https://nahida4479.github.io/Ripplo/pl/#ios).
+Wydanie zawiera **niepodpisany** plik IPA (`Ripplo-vX.Y.Z-beta-unsigned-for_developers.ipa`). Trzeba go podpisać z użyciem [SideStore](https://sidestore.io/). Instrukcja krok po kroku dla SideStore: [nahida4479.github.io/Ripplo/pl/#ios](https://nahida4479.github.io/Ripplo/pl/#ios). -->
 
 
 # Współtwórcy

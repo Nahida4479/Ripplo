@@ -1,0 +1,128 @@
+name: Build dev
+
+on:
+  push:
+    branches: [dev_debug]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-dev
+  cancel-in-progress: false
+
+jobs:
+  android:
+    if: github.ref == 'refs/heads/dev_debug'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.1
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze
+      - name: Unit tests
+        env:
+          TZ: Europe/Warsaw
+        run: flutter test $(grep -rLE 'expectGolden|matchesGoldenFile' test --include='*_test.dart')
+
+      - name: Compute version
+        id: ver
+        run: |
+          set -euo pipefail
+          name="$(grep '^version:' pubspec.yaml | cut -d' ' -f2 | cut -d+ -f1)"
+          echo "tag=dev-${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "code=$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
+
+      - name: Prepare signing
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$KS_B64" ]]; then
+            echo "::warning::No keystore secret; building unsigned APK, it will not be published"
+            exit 0
+          fi
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/ripplo.jks"
+          {
+            echo "RIPPLO_KEYSTORE_FILE=$RUNNER_TEMP/ripplo.jks"
+            echo "RIPPLO_KEYSTORE_PASSWORD=$KS_PASS"
+            echo "RIPPLO_KEY_ALIAS=$KEY_ALIAS"
+            echo "RIPPLO_KEY_PASSWORD=$KEY_PASS"
+          } >> "$GITHUB_ENV"
+          echo "::add-mask::$KS_PASS"
+          echo "::add-mask::$KEY_PASS"
+
+      - name: Signal crypto unit tests
+        working-directory: android
+        continue-on-error: true
+        run: |
+          for i in 1 2 3; do ./gradlew :app:testFullDebugUnitTest && exit 0; sleep $((i * 30)); done
+          exit 1
+
+      - name: Build dev APK
+        env:
+          VER_NAME: ${{ steps.ver.outputs.name }}
+          VER_CODE: ${{ steps.ver.outputs.code }}
+          RIPPLO_DEV_BUILD: 'true'
+        run: |
+          set -euo pipefail
+          for i in 1 2 3 4; do
+            flutter build apk --release --flavor full \
+              --build-name "$VER_NAME" \
+              --build-number "$VER_CODE" && exit 0
+            sleep $((i * 60))
+          done
+          exit 1
+
+      - name: Verify signature and collect
+        env:
+          tag: ${{ steps.ver.outputs.tag }}
+        run: |
+          set -euo pipefail
+          mkdir out
+          cp build/app/outputs/flutter-apk/app-full-release.apk "out/Ripplo-$tag.apk"
+          if [[ -n "${RIPPLO_KEYSTORE_FILE:-}" ]]; then
+            bt="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n1)"
+            "$bt/apksigner" verify --print-certs "out/Ripplo-$tag.apk"
+          fi
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android-dev
+          path: out/*
+          retention-days: 14
+
+      - name: Publish dev pre-release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          tag: ${{ steps.ver.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${RIPPLO_KEYSTORE_FILE:-}" ]]; then
+            echo "::warning::unsigned APK, not publishing"
+            exit 0
+          fi
+          cd out
+          sha256sum "Ripplo-$tag.apk" > ../notes.md
+          gh release create "$tag" --prerelease --latest=false \
+            --target "$GITHUB_SHA" --title "Ripplo Dev ${tag#dev-}" \
+            --notes-file ../notes.md "Ripplo-$tag.apk"
+          gh release list --limit 100 --json tagName,isPrerelease \
+            -q '.[] | select(.isPrerelease and (.tagName | startswith("dev-"))) | .tagName' \
+            | tail -n +6 \
+            | xargs -r -n1 gh release delete --cleanup-tag --yes

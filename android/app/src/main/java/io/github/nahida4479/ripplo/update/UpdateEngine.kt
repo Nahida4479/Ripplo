@@ -28,10 +28,13 @@ internal object UpdateEngine {
     const val ACTION_INSTALL = "io.github.nahida4479.ripplo.INSTALL_RESULT"
     const val PREFS = "ripplo_update"
     val busy = AtomicBoolean()
-    private const val LATEST = "https://api.github.com/repos/Nahida4479/Ripplo/releases/latest"
+    private const val RELEASES = "https://api.github.com/repos/Nahida4479/Ripplo/releases"
+    private const val LATEST = "$RELEASES/latest"
+    private const val DEV_LIST = "$RELEASES?per_page=30"
     private const val MAX_FAILS = 3
     private const val MAX_APK = 300L * 1024 * 1024
     private val TAG: Pattern = Pattern.compile("^v(\\d+)\\.(\\d+)\\.(\\d+)")
+    private val DEV_TAG: Pattern = Pattern.compile("^dev-(\\d+)$")
     private val SHA256 = Regex("[0-9a-f]{64}")
     private val SHA256_ANY_CASE = Regex("[0-9a-fA-F]{64}")
     private val WHITESPACE = Regex("\\s+")
@@ -40,7 +43,7 @@ internal object UpdateEngine {
         fun on(fraction: Double)
     }
 
-    class Release(val tag: String, val apkUrl: String, val sha: String)
+    class Release(val tag: String, val apkUrl: String, val sha: String, val build: Long = 0L)
 
     fun autoEnabled(ctx: Context): Boolean =
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("auto", true)
@@ -64,8 +67,16 @@ internal object UpdateEngine {
         return intArrayOf(Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2)), Integer.parseInt(m.group(3)))
     }
 
-    fun latest(): Release? {
-        val c = URL(LATEST).openConnection() as HttpURLConnection
+    fun isDev(ctx: Context): Boolean = ctx.packageName.endsWith(".dev")
+
+    @Suppress("DEPRECATION")
+    fun installedBuild(ctx: Context): Long {
+        val pi = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
+        return if (Build.VERSION.SDK_INT >= 28) pi.longVersionCode else pi.versionCode.toLong()
+    }
+
+    private fun fetch(url: String): String? {
+        val c = URL(url).openConnection() as HttpURLConnection
         c.connectTimeout = 15000
         c.readTimeout = 30000
         c.setRequestProperty("Accept", "application/vnd.github+json")
@@ -80,30 +91,56 @@ internal object UpdateEngine {
                     if (bo.size() > 4 * 1024 * 1024) return null
                 }
             }
-            val j = JSONObject(bo.toString("UTF-8"))
-            val tag = j.getString("tag_name")
-            if (!TAG.matcher(tag).find()) return null
-            val name = "Ripplo-$tag.apk"
-            val assets = j.getJSONArray("assets")
-            var apkUrl: String? = null
-            var digest: String? = null
-            for (i in 0 until assets.length()) {
-                val a = assets.getJSONObject(i)
-                if (name == a.optString("name")) {
-                    apkUrl = a.optString("browser_download_url", null)
-                    digest = a.optString("digest", null)
-                }
-            }
-            val sha = if (digest != null && digest.startsWith("sha256:")) {
-                digest.substring(7).lowercase(Locale.getDefault())
-            } else {
-                fromNotes(j.optString("body", ""), name)
-            }
-            if (apkUrl == null || !apkUrl.startsWith("https://") || sha == null || !sha.matches(SHA256)) return null
-            return Release(tag, apkUrl, sha)
+            return bo.toString("UTF-8")
         } finally {
             c.disconnect()
         }
+    }
+
+    fun latest(ctx: Context): Release? {
+        if (!isDev(ctx)) {
+            val body = fetch(LATEST) ?: return null
+            return parse(JSONObject(body), null)
+        }
+        val body = fetch(DEV_LIST) ?: return null
+        val list = org.json.JSONArray(body)
+        var best: JSONObject? = null
+        var top = -1L
+        for (i in 0 until list.length()) {
+            val r = list.getJSONObject(i)
+            if (!r.optBoolean("prerelease", false)) continue
+            val m = DEV_TAG.matcher(r.optString("tag_name"))
+            if (!m.matches()) continue
+            val n = m.group(1)!!.toLongOrNull() ?: continue
+            if (n > top) {
+                top = n
+                best = r
+            }
+        }
+        return best?.let { parse(it, top) }
+    }
+
+    private fun parse(j: JSONObject, build: Long?): Release? {
+        val tag = j.getString("tag_name")
+        if (build == null && !TAG.matcher(tag).find()) return null
+        val name = "Ripplo-$tag.apk"
+        val assets = j.getJSONArray("assets")
+        var apkUrl: String? = null
+        var digest: String? = null
+        for (i in 0 until assets.length()) {
+            val a = assets.getJSONObject(i)
+            if (name == a.optString("name")) {
+                apkUrl = a.optString("browser_download_url", null)
+                digest = a.optString("digest", null)
+            }
+        }
+        val sha = if (digest != null && digest.startsWith("sha256:")) {
+            digest.substring(7).lowercase(Locale.getDefault())
+        } else {
+            fromNotes(j.optString("body", ""), name)
+        }
+        if (apkUrl == null || !apkUrl.startsWith("https://") || sha == null || !sha.matches(SHA256)) return null
+        return Release(tag, apkUrl, sha, build ?: 0L)
     }
 
     private fun fromNotes(body: String, name: String): String? {
@@ -218,8 +255,9 @@ internal object UpdateEngine {
         val sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         var tag: String? = null
         try {
-            val r = latest()
-            if (r == null || !newer(r.tag, installedVersion(ctx)!!) || r.tag == sp.getString("attempted", "")) return
+            val r = latest(ctx)
+            val fresh = r != null && (if (isDev(ctx)) r.build > installedBuild(ctx) else newer(r.tag, installedVersion(ctx)!!))
+            if (r == null || !fresh || r.tag == sp.getString("attempted", "")) return
             tag = r.tag
             if (tag == sp.getString("failTag", "") && sp.getInt("fails", 0) >= MAX_FAILS) return
             if (!canInstall(ctx)) {
