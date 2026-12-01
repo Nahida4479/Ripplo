@@ -179,7 +179,15 @@ class _SettingsViewState extends State<SettingsView> {
     if (_state.settings.dev) _loadDev();
     if (_loraShown) {
       _offLora = _mesh.on('lora', (e) {
-        if (mounted) setState(() => _lora = bridge.LoraStatus.fromJson(e));
+        if (!mounted) return;
+        final n = bridge.LoraStatus.fromJson(e);
+        final was = _lora;
+        setState(() => _lora = n);
+        if (n.state == 'connected' && was.state != 'connected') {
+          toast(t('loraConnected'));
+        } else if (n.error.isNotEmpty && n.error != was.error) {
+          toast(t('loraFailed', {'err': n.error}));
+        }
       });
       unawaited(
         _mesh.loraStatus().then((v) {
@@ -794,6 +802,7 @@ class _SettingsViewState extends State<SettingsView> {
       mesh: _mesh,
       onPick: (id) {
         Navigator.of(context, rootNavigator: true).pop();
+        toast(t('loraConnecting'));
         unawaited(_mesh.loraConnect(id));
       },
     ),
@@ -822,6 +831,8 @@ class _SettingsViewState extends State<SettingsView> {
               _Chip(t(l.link == 'tcp' ? 'loraWifi' : 'loraBluetooth')),
           ],
         ),
+        if (l.state != 'connected' && l.error.isNotEmpty)
+          _hintRow(t('loraFailed', {'err': l.error})),
         if (l.radioName == null || l.state == 'off') ...[
           _hintRow(t('loraIntro')),
           RRow(

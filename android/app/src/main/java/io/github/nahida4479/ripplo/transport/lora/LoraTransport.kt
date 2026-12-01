@@ -94,6 +94,10 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
         val found = pick()
         if (found == null) {
             retryAt = System.currentTimeMillis() + RETRY_MS
+            if (own() != null) {
+                lastError = "radio not found nearby"
+                changed()
+            }
             return
         }
         state = "connecting"
@@ -170,6 +174,7 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
     private fun ready(isOwn: Boolean) {
         val r = radio ?: return
         sessionOwn = isOwn
+        lastError = ""
         if (isOwn) prefs.edit().putString("ownName", r.name).apply()
         val l = LoraLink(engine) { p ->
             val ok = session?.send(p) ?: false
@@ -200,6 +205,7 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
     fun connectOwn(id: String) {
         prefs.edit().putString("own", id).remove("ownName").apply()
         failed.remove(id)
+        lastError = ""
         retryAt = 0L
         session?.end()
     }
@@ -230,7 +236,7 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
     }
 
     fun status(): JSONObject {
-        val o = JSONObject().put("state", state).put("auto", auto()).put("hopLimit", LoraProto.HOP_LIMIT)
+        val o = JSONObject().put("state", state).put("auto", auto()).put("hopLimit", LoraProto.HOP_LIMIT).put("error", lastError)
         val r = radio
         if (r != null && state == "connected") {
             o.put("radio", JSONObject().put("id", r.id).put("name", r.name))
