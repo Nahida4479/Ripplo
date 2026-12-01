@@ -69,6 +69,7 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
             if (!s.ready && System.currentTimeMillis() - sessionAt > HELLO_MS) {
                 Diag.w("lora radio did not finish its handshake")
                 radio?.let { failed[it.id] = System.currentTimeMillis() + FAIL_MS }
+                lastError = "no answer from the radio (handshake timeout)"
                 s.end()
             }
             return

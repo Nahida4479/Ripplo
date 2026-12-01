@@ -77,8 +77,16 @@ internal object LoraBle {
             }
             val g = gatt!!
             run(end) { g.requestMtu(512) }
+            while (dev.bondState == BluetoothDevice.BOND_BONDING && System.currentTimeMillis() < end) Thread.sleep(200)
             run(end) { g.discoverServices() }
-            val svc = g.getService(SERVICE) ?: throw IOException("meshtastic service missing")
+            if (g.getService(SERVICE) == null) {
+                refreshCache(g)
+                run(end) { g.discoverServices() }
+            }
+            val svc = g.getService(SERVICE) ?: throw IOException(
+                "meshtastic service missing, device offers: " +
+                    g.services.joinToString(",") { it.uuid.toString().substring(0, 8) }
+            )
             toRadio = svc.getCharacteristic(TO_RADIO) ?: throw IOException("toRadio missing")
             val fr = svc.getCharacteristic(FROM_RADIO) ?: throw IOException("fromRadio missing")
             fromRadio = fr
@@ -92,6 +100,15 @@ internal object LoraBle {
             ready = true
             Diag.i("lora ble ready $address")
             notified()
+        }
+
+        private fun refreshCache(g: BluetoothGatt) {
+            try {
+                g.javaClass.getMethod("refresh").invoke(g)
+                Thread.sleep(500)
+            } catch (e: Exception) {
+                Diag.w("lora ble cache refresh unavailable $e")
+            }
         }
 
         private fun run(end: Long, start: () -> Boolean) {
