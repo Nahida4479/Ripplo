@@ -56,6 +56,7 @@ internal class MeshEngine private constructor(internal val ctx: Context) : Route
     private var tickTask: ScheduledFuture<*>? = null
     @Volatile private var listener: Listener? = null
     @Volatile private var jsAttached = false
+    @Volatile private var loraOnly = false
 
     init {
         val pm = ctx.getSystemService(Context.POWER_SERVICE) as PowerManager
@@ -433,6 +434,15 @@ internal class MeshEngine private constructor(internal val ctx: Context) : Route
         if (via == Packet.hex(io.github.nahida4479.ripplo.transport.lora.LoraLink.TAG)) listener?.onLoraReach(dest)
     }
 
+    override fun onlyVia(): String? = if (loraOnly) Packet.hex(io.github.nahida4479.ripplo.transport.lora.LoraLink.TAG) else null
+
+    fun loraOnly(): Boolean = loraOnly
+
+    fun setLoraOnly(on: Boolean) {
+        loraOnly = on
+        Diag.i("dev: own messages go " + (if (on) "over LoRa only" else "over every link"))
+    }
+
     override fun neighbors(): List<String> = synchronized(lock) { ArrayList(byNode.keys) }
 
     override fun deliver(p: Packet, from: String) {
@@ -486,6 +496,10 @@ internal class MeshEngine private constructor(internal val ctx: Context) : Route
         val r = router ?: throw IllegalStateException("not started")
         val p = Packet.decode(bytes)
         if (p.type != Packet.DATA && p.type != Packet.DISCOVER && p.type != Packet.REPLY) throw IllegalArgumentException("type")
+        if (loraOnly && p.type == Packet.DATA) {
+            val tag = Packet.hex(io.github.nahida4479.ripplo.transport.lora.LoraLink.TAG)
+            Diag.i("lora-only send " + Packet.hex(p.id).substring(0, 8) + " lora link=" + neighbors().contains(tag))
+        }
         val n = r.onPacket(p, Router.SELF)
         return if (p.type == Packet.REPLY) neighbors().size else n
     }

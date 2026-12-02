@@ -138,6 +138,8 @@ class RipploMeshPlugin :
         "loraConnect" to ::loraConnect,
         "loraDisconnect" to ::loraDisconnect,
         "loraAuto" to ::loraAuto,
+        "loraOnly" to ::loraOnly,
+        "setLoraOnly" to ::setLoraOnly,
         "devConnect" to ::devConnect,
         "devDisconnect" to ::devDisconnect,
         "checkPermissions" to ::checkPermissions,
@@ -532,6 +534,15 @@ class RipploMeshPlugin :
 
     private fun loraAuto(call: Call) {
         engine.lora()?.setAuto(call.getBoolean("enabled", true))
+        call.resolve()
+    }
+
+    private fun loraOnly(call: Call) {
+        call.resolve(JSONObject().put("enabled", engine.loraOnly()))
+    }
+
+    private fun setLoraOnly(call: Call) {
+        engine.setLoraOnly(call.getBoolean("enabled", false))
         call.resolve()
     }
 

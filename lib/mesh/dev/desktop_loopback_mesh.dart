@@ -486,6 +486,14 @@ class DevMesh implements Mesh {
     ),
   );
 
+  bool _loraOnly = false;
+
+  @override
+  Future<bool> loraOnly() async => _loraOnly;
+
+  @override
+  Future<void> setLoraOnly(bool enabled) async => _loraOnly = enabled;
+
   @override
   Future<List<InboxItem>> drainInbox() async => [];
 

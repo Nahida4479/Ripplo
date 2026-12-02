@@ -171,6 +171,8 @@ abstract interface class Mesh {
   Future<void> loraConnect(String id);
   Future<void> loraDisconnect();
   Future<void> loraAuto(bool enabled);
+  Future<bool> loraOnly();
+  Future<void> setLoraOnly(bool enabled);
   Future<List<InboxItem>> drainInbox();
   Future<bool> isLocked();
   Future<void> keepAwake(bool on);
@@ -460,6 +462,19 @@ class MeshBridge implements Mesh {
   @override
   Future<void> loraAuto(bool enabled) =>
       _ignore('loraAuto', {'enabled': enabled});
+
+  @override
+  Future<bool> loraOnly() async {
+    try {
+      return _map(await _call('loraOnly'))['enabled'] == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<void> setLoraOnly(bool enabled) =>
+      _ignore('setLoraOnly', {'enabled': enabled});
 
   @override
   Future<List<InboxItem>> drainInbox() async {

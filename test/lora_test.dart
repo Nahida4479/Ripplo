@@ -145,6 +145,15 @@ void main() {
     expect(calls[2].arguments, {'enabled': false});
   });
 
+  test('lora-only toggle round-trips on DevMesh', () async {
+    final m = DevMesh.memory(DevHub());
+    expect(await m.loraOnly(), isFalse);
+    await m.setLoraOnly(true);
+    expect(await m.loraOnly(), isTrue);
+    await m.setLoraOnly(false);
+    expect(await m.loraOnly(), isFalse);
+  });
+
   test('DevMesh lora flow', () async {
     final m = DevMesh.memory(DevHub());
     final events = <Map<String, Object?>>[];
