@@ -15,7 +15,7 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
         const val RETRY_MS = 60000L
         const val FAIL_MS = 10L * 60L * 1000L
         const val HELLO_MS = 30000L
-        const val SURVEY_MS = 30L * 60L * 1000L
+        const val SURVEY_MS = 5L * 60L * 1000L
     }
 
     private val prefs = ctx.getSharedPreferences("ripplo_lora", Context.MODE_PRIVATE)
@@ -37,6 +37,7 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
     @Volatile private var surveyAt = 0L
     @Volatile private var surveyBle: List<LoraFound> = emptyList()
     @Volatile private var surveying = false
+    @Volatile private var surveyNow = false
     private val tx = AtomicLong()
     private val rx = AtomicLong()
 
@@ -69,8 +70,9 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
     }
 
     override fun tickImpl() {
-        if (!busy && !surveying && System.currentTimeMillis() - surveyAt >= SURVEY_MS) {
+        if (!busy && !surveying && (surveyNow || System.currentTimeMillis() - surveyAt >= SURVEY_MS)) {
             surveying = true
+            surveyNow = false
             Thread({
                 try {
                     survey()
@@ -216,6 +218,7 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
         link = l
         state = "connected"
         Diag.stage("lora", "", "linked", "radio ${r.name} ready over ${r.link}")
+        surveyNow = true
         engine.addLink(l)
         changed()
     }
@@ -227,6 +230,7 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
         session = null
         sessionOwn = false
         retryAt = System.currentTimeMillis() + 15000L
+        surveyNow = true
         state = if (running && (auto() || own() != null)) "scanning" else "off"
         changed()
     }
@@ -281,9 +285,18 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
         return out
     }
 
+    // a radio that is connected to this phone stops advertising, so a scan cannot see it: count it anyway
+    private fun nearbyCount(): Int {
+        val ids = HashSet<String>()
+        for (f in surveyRadios) ids.add(f.id)
+        val r = radio
+        if (r != null && state == "connected") ids.add(r.id)
+        return ids.size
+    }
+
     fun status(): JSONObject {
         val o = JSONObject().put("state", state).put("auto", auto()).put("hopLimit", LoraProto.HOP_LIMIT).put("error", lastError)
-            .put("nearby", surveyRadios.size).put("surveyAt", surveyAt)
+            .put("nearby", nearbyCount()).put("surveyAt", surveyAt)
         val r = radio
         if (r != null && state == "connected") {
             o.put("radio", JSONObject().put("id", r.id).put("name", r.name))

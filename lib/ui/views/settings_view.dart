@@ -851,6 +851,10 @@ class _SettingsViewState extends State<SettingsView> {
           ],
         ),
         RRow(
+          onTap: () {
+            toast(t('loraScanning'));
+            unawaited(_mesh.loraScan());
+          },
           children: [
             Lucide(LucideIcons.search, size: 22, strokeWidth: 1.75),
             Expanded(
