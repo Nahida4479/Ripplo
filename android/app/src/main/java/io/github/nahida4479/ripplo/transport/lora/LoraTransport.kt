@@ -126,7 +126,7 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
         val s = LoraSession(isOwn, { ready(isOwn) }, { p ->
             rx.incrementAndGet()
             link?.fromAir(p)
-        }, { ended() })
+        }, { ended() }, { changed() })
         session = s
         sessionAt = System.currentTimeMillis()
         try {
@@ -285,18 +285,23 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
         return out
     }
 
-    // a radio that is connected to this phone stops advertising, so a scan cannot see it: count it anyway
+    // Connected: this radio plus every other mesh node it can hear (a packet can travel to all of them, however far
+    // away). Not connected: the radios a scan can see, which are the ones that could be connected to.
     private fun nearbyCount(): Int {
-        val ids = HashSet<String>()
-        for (f in surveyRadios) ids.add(f.id)
-        val r = radio
-        if (r != null && state == "connected") ids.add(r.id)
-        return ids.size
+        val s = session
+        if (radio != null && state == "connected" && s != null && s.ready) return 1 + s.heard(System.currentTimeMillis())
+        return surveyRadios.size
+    }
+
+    private fun nearbyAt(): Long {
+        val s = session
+        if (radio != null && state == "connected" && s != null && s.ready) return if (s.nodesAt > 0L) s.nodesAt else sessionAt
+        return surveyAt
     }
 
     fun status(): JSONObject {
         val o = JSONObject().put("state", state).put("auto", auto()).put("hopLimit", LoraProto.HOP_LIMIT).put("error", lastError)
-            .put("nearby", nearbyCount()).put("surveyAt", surveyAt)
+            .put("nearby", nearbyCount()).put("surveyAt", nearbyAt())
         val r = radio
         if (r != null && state == "connected") {
             o.put("radio", JSONObject().put("id", r.id).put("name", r.name))
