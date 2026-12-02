@@ -90,10 +90,10 @@ void main() {
     final s = scene('chats-list');
     final router = await pumpApp(tester, s);
     router.chat(kBobId);
-    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 600));
     expect(find.byType(RTabBar), findsNothing);
     router.back();
-    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 600));
     expect(find.byType(ChatsView), findsOneWidget);
     expect(find.byType(RTabBar), findsOneWidget);
   });

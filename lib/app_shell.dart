@@ -1,5 +1,6 @@
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import 'ui/components/add_contact_sheet.dart';
@@ -35,7 +36,7 @@ Future<String?> pickAvatar() async {
   return makeAvatar(bytes);
 }
 
-class RipploApp extends StatelessWidget {
+class RipploApp extends StatefulWidget {
   const RipploApp({
     super.key,
     required this.theme,
@@ -62,15 +63,37 @@ class RipploApp extends StatelessWidget {
   final Future<String?> Function() onPickAvatar;
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: theme,
-    builder: (context, _) {
-      final data = theme.themeData;
-      return MaterialApp(
+  State<RipploApp> createState() => _RipploAppState();
+}
+
+class _RipploAppState extends State<RipploApp> {
+  late final _RipploDelegate _delegate = _RipploDelegate(() => widget);
+  final _parser = _RipploParser();
+
+  @override
+  void dispose() {
+    _delegate.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = widget.theme;
+    return ListenableBuilder(
+      listenable: theme,
+      builder: (context, _) => MaterialApp.router(
         title: 'Ripplo',
         debugShowCheckedModeBanner: false,
-        theme: data,
-        home: AnnotatedRegion<SystemUiOverlayStyle>(
+        theme: theme.themeData.copyWith(
+          pageTransitionsTheme: const PageTransitionsTheme(
+            builders: {
+              TargetPlatform.android: PredictiveBackPageTransitionsBuilder(),
+            },
+          ),
+        ),
+        routerDelegate: _delegate,
+        routeInformationParser: _parser,
+        builder: (context, navigator) => AnnotatedRegion<SystemUiOverlayStyle>(
           value: SystemUiOverlayStyle(
             statusBarColor: const Color(0x00000000),
             systemNavigationBarColor: const Color(0x00000000),
@@ -83,18 +106,152 @@ class RipploApp extends StatelessWidget {
           ),
           child: Material(
             color: theme.colors.bg,
-            child: _Shell(app: this),
+            child: _Shell(app: widget, navigator: navigator),
           ),
         ),
-      );
-    },
+      ),
+    );
+  }
+}
+
+class _RipploParser extends RouteInformationParser<Object> {
+  @override
+  Future<Object> parseRouteInformation(RouteInformation info) =>
+      SynchronousFuture<Object>(Object());
+}
+
+class _RipploDelegate extends RouterDelegate<Object>
+    with ChangeNotifier, PopNavigatorRouterDelegateMixin<Object> {
+  _RipploDelegate(this._app) {
+    _app().router.addListener(notifyListeners);
+  }
+
+  final RipploApp Function() _app;
+
+  @override
+  final navigatorKey = GlobalKey<NavigatorState>();
+
+  @override
+  Future<void> setNewRoutePath(Object configuration) async {}
+
+  @override
+  void dispose() {
+    _app().router.removeListener(notifyListeners);
+    super.dispose();
+  }
+
+  bool _tab(String l) => l == '/' || l == '/people' || l == '/settings';
+
+  Page<void> _page(RipploApp a, int i, String l) {
+    final key = ValueKey('$i$l');
+    final child = _Guard(child: _view(a, l, ValueKey(l)));
+    return _tab(l)
+        ? _InstantPage(key: key, name: l, child: child)
+        : MaterialPage<void>(key: key, name: l, child: child);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final a = _app();
+    final stack = a.router.stack;
+    return Navigator(
+      key: navigatorKey,
+      pages: [for (var i = 0; i < stack.length; i++) _page(a, i, stack[i])],
+      onDidRemovePage: (_) => a.router.popped(),
+    );
+  }
+}
+
+class _InstantPage extends Page<void> {
+  const _InstantPage({super.key, super.name, required this.child});
+
+  final Widget child;
+
+  @override
+  Route<void> createRoute(BuildContext context) => PageRouteBuilder<void>(
+    settings: this,
+    transitionDuration: Duration.zero,
+    reverseTransitionDuration: Duration.zero,
+    pageBuilder: (context, _, _) => child,
   );
 }
 
+class _Guard extends StatelessWidget {
+  const _Guard({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: ui,
+    builder: (context, _) => PopScope(
+      canPop: !ui.hasSheet,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && ui.hasSheet) ui.closeTop();
+      },
+      child: child,
+    ),
+  );
+}
+
+Widget _view(RipploApp a, String location, Key key) {
+  final router = a.router;
+  final state = a.state;
+  const chatPrefix = '/chat/';
+  const contactPrefix = '/contact/';
+  if (location.startsWith(chatPrefix) && location.length > chatPrefix.length) {
+    return ChatView(
+      key: key,
+      id: location.substring(chatPrefix.length),
+      state: state,
+      live: a.live,
+      onBack: router.back,
+      onOpenContact: router.contact,
+    );
+  }
+  if (location.startsWith(contactPrefix) &&
+      location.length > contactPrefix.length) {
+    return ContactView(
+      key: key,
+      id: location.substring(contactPrefix.length),
+      state: state,
+      live: a.live,
+      onBack: router.back,
+      onDeleted: () => router.replace('/'),
+    );
+  }
+  switch (location) {
+    case '/people':
+      return PeopleView(key: key, state: state, live: a.live);
+    case '/settings':
+      return SettingsView(
+        key: key,
+        theme: a.theme,
+        state: state,
+        backupMeta: () => backupMeta(state, state.update.current),
+        onCheckUpdate: a.updater == null
+            ? null
+            : (manual) => a.updater!.checkUpdate(manual),
+        onInstall: a.updater?.install,
+        onSetAppLock: (on) => a.lock.setAppLock(on),
+        onPickAvatar: a.onPickAvatar,
+        onRestored: a.onRestored,
+      );
+    default:
+      return ChatsView(
+        key: key,
+        state: state,
+        onOpenSettings: () => router.push('/settings'),
+        onOpenChat: router.chat,
+      );
+  }
+}
+
 class _Shell extends StatefulWidget {
-  const _Shell({required this.app});
+  const _Shell({required this.app, required this.navigator});
 
   final RipploApp app;
+  final Widget? navigator;
 
   @override
   State<_Shell> createState() => _ShellState();
@@ -102,71 +259,35 @@ class _Shell extends StatefulWidget {
 
 class _ShellState extends State<_Shell> {
   late bool _granted = widget.app.granted;
+  late final OverlayEntry _entry = OverlayEntry(builder: (_) => _body());
 
   RipploApp get _a => widget.app;
   RipploState get _state => _a.state;
   RipploRouter get _router => _a.router;
 
+  @override
+  void didUpdateWidget(_Shell old) {
+    super.didUpdateWidget(old);
+    _entry.markNeedsBuild();
+  }
+
+  @override
+  void dispose() {
+    _entry.remove();
+    _entry.dispose();
+    super.dispose();
+  }
+
   Future<void> _grant() async {
     if (_granted) return;
     setState(() => _granted = true);
+    _entry.markNeedsBuild();
     await _a.onGranted?.call();
   }
 
   Widget _splash() => ScrollCenter(
     children: [Semantics(liveRegion: true, child: const Text('Ripplo…'))],
   );
-
-  Widget _page() {
-    final chat = _router.chatId;
-    final contact = _router.contactId;
-    final key = ValueKey(_router.location);
-    if (chat != null) {
-      return ChatView(
-        key: key,
-        id: chat,
-        state: _state,
-        live: _a.live,
-        onBack: _router.back,
-        onOpenContact: _router.contact,
-      );
-    }
-    if (contact != null) {
-      return ContactView(
-        key: key,
-        id: contact,
-        state: _state,
-        live: _a.live,
-        onBack: _router.back,
-        onDeleted: () => _router.replace('/'),
-      );
-    }
-    switch (_router.location) {
-      case '/people':
-        return PeopleView(key: key, state: _state, live: _a.live);
-      case '/settings':
-        return SettingsView(
-          key: key,
-          theme: _a.theme,
-          state: _state,
-          backupMeta: () => backupMeta(_state, _state.update.current),
-          onCheckUpdate: _a.updater == null
-              ? null
-              : (manual) => _a.updater!.checkUpdate(manual),
-          onInstall: _a.updater?.install,
-          onSetAppLock: (on) => _a.lock.setAppLock(on),
-          onPickAvatar: _a.onPickAvatar,
-          onRestored: _a.onRestored,
-        );
-      default:
-        return ChatsView(
-          key: key,
-          state: _state,
-          onOpenSettings: () => _router.push('/settings'),
-          onOpenChat: _router.chat,
-        );
-    }
-  }
 
   Widget _tabs() => ListenableBuilder(
     listenable: locale,
@@ -198,7 +319,7 @@ class _ShellState extends State<_Shell> {
     return Stack(
       fit: StackFit.expand,
       children: [
-        _page(),
+        widget.navigator ?? const SizedBox.shrink(),
         if (!_router.full) _tabs(),
         AddContactSheet(state: _state, onOpenContact: _router.contact),
         NewChatSheet(state: _state, onOpenChat: _router.chat),
@@ -208,55 +329,46 @@ class _ShellState extends State<_Shell> {
     );
   }
 
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
+  Widget _body() => ListenableBuilder(
     listenable: Listenable.merge([_router, ui]),
-    builder: (context, _) => PopScope(
-      canPop: !_router.canBack && !ui.hasSheet,
-      onPopInvokedWithResult: (didPop, _) {
-        if (didPop) return;
-        if (ui.hasSheet) {
-          ui.closeTop();
-        } else {
-          _router.back();
-        }
-      },
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          ListenableBuilder(
-            listenable: Listenable.merge([_state, _a.lock, _router]),
-            builder: (context, _) => _content(),
-          ),
-          ListenableBuilder(
-            listenable: _state,
-            builder: (context, _) => _state.lockedCall
-                ? const SizedBox.shrink()
-                : const ConfirmSheet(),
-          ),
-          ListenableBuilder(
-            listenable: _state,
-            builder: (context, _) => _state.ready
-                ? CallOverlay(state: _state)
-                : const SizedBox.shrink(),
-          ),
-          ListenableBuilder(
-            listenable: Listenable.merge([_state, _a.lock]),
-            builder: (context, _) => _a.lock.showLock
-                ? LockOverlay(
-                    busy: _a.lock.busy,
-                    onUnlock: () => js.fire(_a.lock.unlock()),
-                  )
-                : const SizedBox.shrink(),
-          ),
-          ListenableBuilder(
-            listenable: Listenable.merge([_state, ui]),
-            builder: (context, _) => _state.lockedCall
-                ? const SizedBox.shrink()
-                : RToast(text: ui.toastText),
-          ),
-        ],
-      ),
+    builder: (context, _) => Stack(
+      fit: StackFit.expand,
+      children: [
+        ListenableBuilder(
+          listenable: Listenable.merge([_state, _a.lock, _router]),
+          builder: (context, _) => _content(),
+        ),
+        ListenableBuilder(
+          listenable: _state,
+          builder: (context, _) => _state.lockedCall
+              ? const SizedBox.shrink()
+              : const ConfirmSheet(),
+        ),
+        ListenableBuilder(
+          listenable: _state,
+          builder: (context, _) => _state.ready
+              ? CallOverlay(state: _state)
+              : const SizedBox.shrink(),
+        ),
+        ListenableBuilder(
+          listenable: Listenable.merge([_state, _a.lock]),
+          builder: (context, _) => _a.lock.showLock
+              ? LockOverlay(
+                  busy: _a.lock.busy,
+                  onUnlock: () => js.fire(_a.lock.unlock()),
+                )
+              : const SizedBox.shrink(),
+        ),
+        ListenableBuilder(
+          listenable: Listenable.merge([_state, ui]),
+          builder: (context, _) => _state.lockedCall
+              ? const SizedBox.shrink()
+              : RToast(text: ui.toastText),
+        ),
+      ],
     ),
   );
+
+  @override
+  Widget build(BuildContext context) => Overlay(initialEntries: [_entry]);
 }

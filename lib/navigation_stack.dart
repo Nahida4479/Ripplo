@@ -5,6 +5,7 @@ class RipploRouter extends ChangeNotifier {
 
   final List<String> _stack;
 
+  List<String> get stack => List.unmodifiable(_stack);
   String get location => _stack.last;
   bool get canBack => _stack.length > 1;
   bool get full => chatId != null || contactId != null;
@@ -38,6 +39,13 @@ class RipploRouter extends ChangeNotifier {
       return;
     }
     notifyListeners();
+  }
+
+  void popped() {
+    if (canBack) {
+      _stack.removeLast();
+      notifyListeners();
+    }
   }
 
   void chat(String id) => push('/chat/$id');
