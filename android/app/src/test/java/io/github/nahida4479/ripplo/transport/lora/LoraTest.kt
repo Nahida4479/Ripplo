@@ -57,6 +57,37 @@ class LoraTest {
     }
 
     @Test
+    fun nodeInfoIsParsedAndCounted() {
+        val info = byteArrayOf(0x08, 0x05, 0x2D, 0x00, 0x00, 0x00, 0x7F) + byteArrayOf(0x40, 0x01)
+        val msg = byteArrayOf(0x22, info.size.toByte()) + info
+        val n = LoraProto.parse(msg) as LoraProto.InNode
+        assertEquals(5L, n.num)
+        assertEquals(0x7F000000L, n.lastHeard)
+        assertTrue(n.viaMqtt)
+    }
+
+    @Test
+    fun heardCountsRecentAndUnknownAgeNodesOnly() {
+        val s = LoraSession(false, {}, {}, {})
+        fun node(num: Int, heardSec: Long) {
+            val info = byteArrayOf(0x08, num.toByte(), 0x2D) + ByteArray(4) { ((heardSec shr (8 * it)) and 0xFF).toByte() }
+            s.onFromRadio(byteArrayOf(0x22, info.size.toByte()) + info)
+        }
+        s.attach(object : LoraRadio {
+            override val id = "t"
+            override val name = "t"
+            override val link = "ble"
+            override fun write(message: ByteArray) {}
+            override fun close() {}
+        })
+        val now = 1_800_000_000_000L
+        node(1, now / 1000 - 60)
+        node(2, now / 1000 - 3 * 3600)
+        node(3, 0)
+        assertEquals(2, s.heard(now))
+    }
+
+    @Test
     fun hopLimitIsForcedToFive() {
         val lora = byteArrayOf(0x38, 0x07, 0x40, 0x03, 0x08, 0x01)
         assertEquals(3L, LoraProto.hopLimit(lora))

@@ -22,6 +22,7 @@ internal object LoraProto {
     class InMyNode(val num: Long) : In()
     class InLora(val raw: ByteArray) : In()
     class InDone(val id: Long) : In()
+    class InNode(val num: Long, val lastHeard: Long, val viaMqtt: Boolean) : In()
 
     private class Reader(val b: ByteArray) {
         var i = 0
@@ -176,6 +177,13 @@ internal object LoraProto {
                 f.num == 5 && f.wire == 2 -> {
                     val l = fields(f.bytes).firstOrNull { it.num == LORA_FIELD && it.wire == 2 } ?: return null
                     return InLora(l.bytes)
+                }
+                f.num == 4 && f.wire == 2 -> {
+                    val n = fields(f.bytes)
+                    val num = n.firstOrNull { it.num == 1 && it.wire == 0 }?.value ?: return null
+                    val heard = n.firstOrNull { it.num == 5 && it.wire == 5 }?.value ?: 0L
+                    val mqtt = (n.firstOrNull { it.num == 8 && it.wire == 0 }?.value ?: 0L) != 0L
+                    return InNode(num, heard, mqtt)
                 }
                 f.num == 7 && f.wire == 0 -> return InDone(f.value)
             }

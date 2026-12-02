@@ -54,6 +54,8 @@ class LoraStatus {
     this.auto = true,
     this.hopLimit = 5,
     this.error = '',
+    this.nearby = 0,
+    this.surveyAt = 0,
   });
 
   factory LoraStatus.fromJson(Map m) {
@@ -66,6 +68,8 @@ class LoraStatus {
       auto: m['auto'] != false,
       hopLimit: (m['hopLimit'] as num?)?.toInt() ?? 5,
       error: m['error'] as String? ?? '',
+      nearby: (m['nearby'] as num?)?.toInt() ?? 0,
+      surveyAt: (m['surveyAt'] as num?)?.toInt() ?? 0,
     );
   }
 
@@ -78,6 +82,8 @@ class LoraStatus {
   final bool auto;
   final int hopLimit;
   final String error;
+  final int nearby;
+  final int surveyAt;
 }
 
 @immutable

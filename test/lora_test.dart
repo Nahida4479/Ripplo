@@ -35,6 +35,8 @@ void main() {
       'own': true,
       'auto': false,
       'hopLimit': 5,
+      'nearby': 3,
+      'surveyAt': 1700000000000,
     };
     final s = await MeshBridge().loraStatus();
     expect(s.state, 'connected');
@@ -43,6 +45,8 @@ void main() {
     expect(s.own, isTrue);
     expect(s.auto, isFalse);
     expect(s.hopLimit, 5);
+    expect(s.nearby, 3);
+    expect(s.surveyAt, 1700000000000);
     expect(calls.single.method, 'loraStatus');
   });
 
@@ -115,6 +119,18 @@ void main() {
     expect(sent, isEmpty);
   });
 
+  test('ack over lora marks the contact as reachable via lora', () async {
+    ct.nodes.clear();
+    final a = await ct.user('Alice');
+    final b = await ct.user('Bob');
+    await a.core.addContactFromLink(b.link);
+    expect(a.contact(b.id)!.loraAt, 0);
+    a.mesh.emit('loraReach', {'dest': 'ff' * 16});
+    expect(a.contact(b.id)!.loraAt, 0);
+    a.mesh.emit('loraReach', {'dest': a.core.nodeOf(b.id)});
+    await ct.waitFor(() => a.contact(b.id)!.loraAt > 0 ? true : null);
+  });
+
   test('commands send arguments', () async {
     final b = MeshBridge();
     await b.loraConnect('a');
@@ -149,7 +165,8 @@ void main() {
     s = await m.loraStatus();
     expect(s.state, 'off');
     expect(s.auto, isFalse);
-    expect(events.length, 3);
-    expect(events.first['state'], 'connected');
+    expect(events.length, 4);
+    expect(events.first['nearby'], 1);
+    expect(events[1]['state'], 'connected');
   });
 }

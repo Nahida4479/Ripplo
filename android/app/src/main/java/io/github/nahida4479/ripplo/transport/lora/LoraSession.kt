@@ -11,10 +11,29 @@ internal class LoraSession(
     private val onReady: () -> Unit,
     private val onPacket: (ByteArray) -> Unit,
     private val onEnd: () -> Unit,
+    private val onNodes: () -> Unit = {},
 ) : LoraRadioListener {
     companion object {
         const val PACE_MS = 1500L
         const val QUEUE_MAX = 16
+        const val HEARD_MS = 2L * 60L * 60L * 1000L
+        const val MIN_VALID_MS = 1577836800000L
+    }
+
+    // Mesh nodes the radio knows about (its node database plus every node heard while connected), by node number,
+    // with the time they were last heard in ms; 0 or a pre-2020 value means the radio has no clock to say.
+    private val nodes = java.util.concurrent.ConcurrentHashMap<Long, Long>()
+    @Volatile var nodesAt = 0L
+        private set
+
+    // radios other than the connected one that a packet can reach: heard in the last 2 hours, or of unknown age
+    fun heard(now: Long): Int = nodes.values.count { it < MIN_VALID_MS || it > now || now - it <= HEARD_MS }
+
+    private fun note(num: Long, ms: Long) {
+        if (num == 0L || num == myNode) return
+        nodes[num] = ms
+        nodesAt = System.currentTimeMillis()
+        if (done) onNodes()
     }
 
     private val rng = SecureRandom()
@@ -32,6 +51,7 @@ internal class LoraSession(
 
     fun attach(r: LoraRadio) {
         radio = r
+        Diag.i("lora handshake: asking ${r.name} for its config")
         r.write(LoraProto.wantConfig(rng.nextInt().toLong()))
     }
 
@@ -43,13 +63,21 @@ internal class LoraSession(
             return
         }
         when (m) {
-            is LoraProto.InMyNode -> myNode = m.num
-            is LoraProto.InLora -> lora = m.raw
+            is LoraProto.InMyNode -> {
+                myNode = m.num
+                Diag.i("lora handshake: radio node ${java.lang.Long.toHexString(m.num)}")
+            }
+            is LoraProto.InLora -> {
+                lora = m.raw
+                Diag.i("lora handshake: lora config received, hop limit ${LoraProto.hopLimit(m.raw)}")
+            }
             is LoraProto.InDone -> if (!done) {
                 done = true
+                Diag.i("lora handshake: complete, ${nodes.size} other nodes in the radio's node list")
                 enforce()
                 onReady()
             }
+            is LoraProto.InNode -> if (m.viaMqtt) nodes.remove(m.num) else note(m.num, m.lastHeard * 1000L)
             is LoraProto.InPacket -> packet(m)
             null -> {}
         }
@@ -64,9 +92,15 @@ internal class LoraSession(
     }
 
     private fun packet(m: LoraProto.InPacket) {
+        if (m.from != 0L && m.from != myNode) note(m.from, System.currentTimeMillis())
         when {
             m.port == LoraProto.PORT_APP && m.from != myNode -> {
-                val whole = reasm.add(m.from, m.payload, System.currentTimeMillis()) ?: return
+                val whole = reasm.add(m.from, m.payload, System.currentTimeMillis())
+                if (whole == null) {
+                    Diag.i("lora rx fragment ${m.payload.size}B from ${java.lang.Long.toHexString(m.from)}")
+                    return
+                }
+                Diag.i("lora rx packet ${whole.size}B from ${java.lang.Long.toHexString(m.from)}")
                 onPacket(whole)
             }
             m.port == LoraProto.PORT_ADMIN && m.from == myNode && fixing -> {
@@ -95,11 +129,16 @@ internal class LoraSession(
 
     fun send(packet: ByteArray): Boolean {
         if (!ready) return false
-        val frags = LoraFragments.split(packet, rng.nextInt()) ?: return false
-        if (queued.incrementAndGet() > QUEUE_MAX) {
-            queued.decrementAndGet()
+        val frags = LoraFragments.split(packet, rng.nextInt()) ?: run {
+            Diag.w("lora tx dropped: ${packet.size}B packet does not fit the LoRa fragment limit")
             return false
         }
+        if (queued.incrementAndGet() > QUEUE_MAX) {
+            queued.decrementAndGet()
+            Diag.w("lora tx dropped: send queue full")
+            return false
+        }
+        Diag.i("lora tx ${packet.size}B in ${frags.size} fragment(s)")
         sender.execute {
             try {
                 for (f in frags) {
@@ -123,6 +162,7 @@ internal class LoraSession(
     fun end() {
         if (ended) return
         ended = true
+        Diag.i("lora session ended (handshake done=$done)")
         sender.shutdownNow()
         try {
             radio?.close()

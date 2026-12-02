@@ -67,6 +67,7 @@ internal object LoraBle {
             val end = System.currentTimeMillis() + 20000L
             val mgr = ctx.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
             val dev = mgr.adapter?.getRemoteDevice(address) ?: throw IOException("bluetooth off")
+            Diag.i("lora ble connecting $address bond=${dev.bondState}")
             try {
                 name = dev.name ?: address
             } catch (ignored: Exception) {
@@ -76,10 +77,14 @@ internal object LoraBle {
                 gatt != null
             }
             val g = gatt!!
+            Diag.i("lora ble gatt connected $address")
             run(end) { g.requestMtu(512) }
+            Diag.i("lora ble mtu done, bond=${dev.bondState}")
             while (dev.bondState == BluetoothDevice.BOND_BONDING && System.currentTimeMillis() < end) Thread.sleep(200)
             run(end) { g.discoverServices() }
+            Diag.i("lora ble services discovered: ${g.services.size}")
             if (g.getService(SERVICE) == null) {
+                Diag.i("lora ble meshtastic service not in cache, refreshing")
                 refreshCache(g)
                 run(end) { g.discoverServices() }
             }
@@ -97,6 +102,7 @@ internal object LoraBle {
                 cccd.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
                 g.writeDescriptor(cccd)
             }
+            Diag.i("lora ble notifications enabled")
             ready = true
             Diag.i("lora ble ready $address")
             notified()
@@ -123,6 +129,7 @@ internal object LoraBle {
                     val s = status
                     if (s == BluetoothGatt.GATT_SUCCESS) return@synchronized
                     if ((s == 5 || s == 15) && end - System.currentTimeMillis() > 500) {
+                        Diag.i("lora ble gatt status $s (pairing in progress?), retrying")
                         Thread.sleep(500)
                         continue
                     }
@@ -197,6 +204,7 @@ internal object LoraBle {
                 return
             }
             finish(-1)
+            Diag.i("lora ble connection state $newState status=$st")
             if (ready && closed.compareAndSet(false, true)) {
                 Diag.i("lora ble closed $address status=$st")
                 release()

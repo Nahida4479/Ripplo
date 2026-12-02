@@ -15,6 +15,7 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
         const val RETRY_MS = 60000L
         const val FAIL_MS = 10L * 60L * 1000L
         const val HELLO_MS = 30000L
+        const val SURVEY_MS = 5L * 60L * 1000L
     }
 
     private val prefs = ctx.getSharedPreferences("ripplo_lora", Context.MODE_PRIVATE)
@@ -32,6 +33,11 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
     @Volatile private var scannedAt = 0L
     @Volatile private var lastError = ""
     @Volatile private var scanNote = ""
+    @Volatile private var surveyRadios: List<LoraFound> = emptyList()
+    @Volatile private var surveyAt = 0L
+    @Volatile private var surveyBle: List<LoraFound> = emptyList()
+    @Volatile private var surveying = false
+    @Volatile private var surveyNow = false
     private val tx = AtomicLong()
     private val rx = AtomicLong()
 
@@ -64,6 +70,17 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
     }
 
     override fun tickImpl() {
+        if (!busy && !surveying && (surveyNow || System.currentTimeMillis() - surveyAt >= SURVEY_MS)) {
+            surveying = true
+            surveyNow = false
+            Thread({
+                try {
+                    survey()
+                } finally {
+                    surveying = false
+                }
+            }, "ripplo-lora-survey").also { it.isDaemon = true }.start()
+        }
         val s = session
         if (s != null) {
             if (!s.ready && System.currentTimeMillis() - sessionAt > HELLO_MS) {
@@ -94,6 +111,7 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
         changed()
         val found = pick()
         if (found == null) {
+            Diag.i("lora no radio found (own=${own() ?: "none"} auto=${auto()} ${scanNote}); if the Meshtastic app is connected to the radio, close it: a radio talks to one phone at a time")
             retryAt = System.currentTimeMillis() + RETRY_MS
             if (own() != null) {
                 lastError = "radio not found nearby"
@@ -102,12 +120,13 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
             return
         }
         state = "connecting"
+        Diag.stage("lora", "", "started", "connecting ${found.link} ${found.name} ${found.id}")
         changed()
         val isOwn = found.id == own()
         val s = LoraSession(isOwn, { ready(isOwn) }, { p ->
             rx.incrementAndGet()
             link?.fromAir(p)
-        }, { ended() })
+        }, { ended() }, { changed() })
         session = s
         sessionAt = System.currentTimeMillis()
         try {
@@ -129,7 +148,21 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
 
     private fun pick(): LoraFound? {
         val own = own()
-        val ble = scan.ble(6000)
+        if (own == null) {
+            if (!auto()) return null
+            // a radio reachable over Wi-Fi is preferred: a Meshtastic radio takes one Bluetooth client at a time,
+            // and this keeps Bluetooth free for the Meshtastic app
+            val wifi = scan.lan(3000)
+            val hit = wifi.firstOrNull { !failed.containsKey(it.id) }
+            if (hit != null) {
+                seenRadios = wifi
+                scannedAt = System.currentTimeMillis()
+                Diag.i("lora radio found over wi-fi: ${hit.name} ${hit.id}")
+                return hit
+            }
+        }
+        // a survey that has just finished already holds a fresh scan, and scans may not overlap
+        val ble = if (System.currentTimeMillis() - surveyAt < 20000L) surveyBle else scan.ble(6000)
         noteScan()
         val now = System.currentTimeMillis()
         scannedAt = now
@@ -184,6 +217,8 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
         }
         link = l
         state = "connected"
+        Diag.stage("lora", "", "linked", "radio ${r.name} ready over ${r.link}")
+        surveyNow = true
         engine.addLink(l)
         changed()
     }
@@ -195,6 +230,7 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
         session = null
         sessionOwn = false
         retryAt = System.currentTimeMillis() + 15000L
+        surveyNow = true
         state = if (running && (auto() || own() != null)) "scanning" else "off"
         changed()
     }
@@ -224,20 +260,48 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
         retryAt = 0L
     }
 
-    fun scanRadios(): JSONArray {
-        val out = JSONArray()
+    private fun survey(): List<LoraFound> {
         val ble = scan.ble(6000)
         noteScan()
         val all = LinkedHashMap<String, LoraFound>()
-        for (f in ble + scan.bonded() + scan.lan(3000)) all.putIfAbsent(f.id, f)
-        seenRadios = all.values.toList()
-        scannedAt = System.currentTimeMillis()
-        for (f in all.values) out.put(JSONObject().put("id", f.id).put("name", f.name).put("link", f.link))
+        for (f in ble + scan.lan(3000)) all.putIfAbsent(f.id, f)
+        val list = all.values.toList()
+        surveyBle = ble
+        surveyRadios = list
+        seenRadios = list
+        surveyAt = System.currentTimeMillis()
+        scannedAt = surveyAt
+        changed()
+        return list
+    }
+
+    fun scanRadios(): JSONArray {
+        val out = JSONArray()
+        val list = survey()
+        val ids = HashSet<String>()
+        for (f in list + scan.bonded()) {
+            if (ids.add(f.id)) out.put(JSONObject().put("id", f.id).put("name", f.name).put("link", f.link))
+        }
         return out
+    }
+
+    // Connected: this radio plus every other mesh node it can hear (a packet can travel to all of them, however far
+    // away). Not connected: the radios a scan can see, which are the ones that could be connected to.
+    private fun nearbyCount(): Int {
+        val s = session
+        if (radio != null && state == "connected" && s != null && s.ready) return 1 + s.heard(System.currentTimeMillis())
+        return surveyRadios.size
+    }
+
+    private fun nearbyAt(): Long {
+        val s = session
+        if (radio != null && state == "connected" && s != null && s.ready) return if (s.nodesAt > 0L) s.nodesAt else sessionAt
+        return surveyAt
     }
 
     fun status(): JSONObject {
         val o = JSONObject().put("state", state).put("auto", auto()).put("hopLimit", LoraProto.HOP_LIMIT).put("error", lastError)
+            .put("nearby", nearbyCount()).put("surveyAt", nearbyAt())
         val r = radio
         if (r != null && state == "connected") {
             o.put("radio", JSONObject().put("id", r.id).put("name", r.name))
