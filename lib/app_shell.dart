@@ -210,11 +210,16 @@ class _ShellState extends State<_Shell> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: _router,
+    listenable: Listenable.merge([_router, ui]),
     builder: (context, _) => PopScope(
-      canPop: !_router.canBack,
+      canPop: !_router.canBack && !ui.hasSheet,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _router.back();
+        if (didPop) return;
+        if (ui.hasSheet) {
+          ui.closeTop();
+        } else {
+          _router.back();
+        }
       },
       child: Stack(
         fit: StackFit.expand,

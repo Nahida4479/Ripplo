@@ -24,7 +24,21 @@ class _NewChatSheetState extends State<NewChatSheet> {
   RipploState get _state => widget.state ?? api.state;
 
   @override
+  void initState() {
+    super.initState();
+    ui.addListener(_onUi);
+  }
+
+  void _onUi() {
+    if (ui.newChat == null && (_name.text.isNotEmpty || _picked.isNotEmpty)) {
+      _name.clear();
+      setState(_picked.clear);
+    }
+  }
+
+  @override
   void dispose() {
+    ui.removeListener(_onUi);
     _name.dispose();
     super.dispose();
   }

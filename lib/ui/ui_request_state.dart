@@ -58,6 +58,21 @@ class UiState extends ChangeNotifier {
   String get toastText => _toastText;
   set toastText(String v) => _set(() => _toastText = v);
 
+  bool get hasSheet =>
+      _confirm != null || _share != null || _newChat != null || _add != null;
+
+  void closeTop() {
+    if (_confirm != null) {
+      confirm = null;
+    } else if (_share != null) {
+      share = null;
+    } else if (_newChat != null) {
+      newChat = null;
+    } else if (_add != null) {
+      add = null;
+    }
+  }
+
   void toast(String text) {
     toastText = text;
     _timer?.cancel();
