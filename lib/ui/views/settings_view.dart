@@ -284,8 +284,7 @@ class _SettingsViewState extends State<SettingsView> {
   Future<String?> _pickLogRecipient() {
     final people = <({String id, String name, bool near})>[
       for (final id in _state.contacts.keys.toList())
-        if (_state.contact(id) case final c?
-            when !js.truthy(c.request))
+        if (_state.contact(id) case final c? when !js.truthy(c.request))
           (
             id: c.id,
             name: c.name.isNotEmpty ? c.name : c.id,
@@ -844,10 +843,13 @@ class _SettingsViewState extends State<SettingsView> {
             _twoLine(
               context,
               on ? (l.radioName ?? t('loraTitle')) : t('loraTitle'),
-              stateText,
+              on
+                  ? (l.link == null
+                        ? ''
+                        : t(l.link == 'tcp' ? 'loraWifi' : 'loraBluetooth'))
+                  : stateText,
             ),
-            if (on && l.link != null)
-              _Chip(t(l.link == 'tcp' ? 'loraWifi' : 'loraBluetooth')),
+            if (on) _Chip(t('loraConnected'), kind: RChipKind.ok),
           ],
         ),
         RRow(
@@ -874,9 +876,7 @@ class _SettingsViewState extends State<SettingsView> {
           RRow(
             children: [
               Lucide(LucideIcons.triangleAlert, size: 22, strokeWidth: 1.75),
-              Expanded(
-                child: _hint(t('loraFailed', {'err': l.error}), dy: -1),
-              ),
+              Expanded(child: _hint(t('loraFailed', {'err': l.error}), dy: -1)),
             ],
           ),
         if (l.radioName == null || l.state == 'off') ...[
