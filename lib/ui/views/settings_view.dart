@@ -1117,20 +1117,21 @@ class _SettingsViewState extends State<SettingsView> {
         if (!fromPlay)
           RRow(
             children: [
-              _sm(
-                t(u.checking ? 'checking' : 'checkNow'),
-                u.checking ? null : () => widget.onCheckUpdate?.call(true),
-              ),
-              const Expanded(child: SizedBox()),
-              if (u.available && _android && (u.apkUrl ?? '').isNotEmpty)
+              _acts([
                 _sm(
-                  t('install'),
-                  u.installing || u.checking
-                      ? null
-                      : () => widget.onInstall?.call(),
-                )
-              else if (u.available)
-                _sm(t('openRelease'), () => _open(u.url ?? '')),
+                  t(u.checking ? 'checking' : 'checkNow'),
+                  u.checking ? null : () => widget.onCheckUpdate?.call(true),
+                ),
+                if (u.available && _android && (u.apkUrl ?? '').isNotEmpty)
+                  _sm(
+                    t('install'),
+                    u.installing || u.checking
+                        ? null
+                        : () => widget.onInstall?.call(),
+                  )
+                else if (u.available)
+                  _sm(t('openRelease'), () => _open(u.url ?? '')),
+              ], start: true),
             ],
           ),
         if (_android && !fromPlay)
