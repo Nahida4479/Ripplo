@@ -19,22 +19,18 @@ class RipploRouter extends ChangeNotifier {
         : null;
   }
 
+  static const order = ['/', '/people', '/settings'];
   static const tabs = {'/', '/people', '/settings'};
 
-  // Tabs are siblings, not a history: the stack is [home] or [home, tab], so
-  // back from any tab returns to the chats list and nothing piles up.
+  // Tabs form a fixed row, so the stack holds every tab up to the open one:
+  // back from Settings goes to People, then Chats, and only then leaves.
   void push(String to) {
     if (to == location) return;
-    if (tabs.contains(to) && tabs.contains(location)) {
-      if (to == '/') {
-        _stack
-          ..clear()
-          ..add('/');
-      } else if (location == '/') {
-        _stack.add(to);
-      } else {
-        _stack[_stack.length - 1] = to;
-      }
+    final i = order.indexOf(to);
+    if (i >= 0 && tabs.contains(location)) {
+      _stack
+        ..clear()
+        ..addAll(order.sublist(0, i + 1));
     } else {
       _stack.add(to);
     }

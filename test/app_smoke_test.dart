@@ -81,23 +81,31 @@ void main() {
     expect(find.byType(SettingsView), findsOneWidget);
     router.back();
     await tester.pump(const Duration(milliseconds: 600));
+    expect(router.location, '/people');
+    expect(find.byType(PeopleView), findsOneWidget);
+    router.back();
+    await tester.pump(const Duration(milliseconds: 600));
     expect(router.location, '/');
     expect(router.canBack, isFalse);
     expect(find.byType(ChatsView), findsOneWidget);
   });
 
-  test('tab switches do not pile up history', () {
+  test('tabs form a row and back walks it', () {
     final r = RipploRouter();
-    r.push('/people');
     r.push('/settings');
-    expect(r.stack, ['/', '/settings']);
-    r.push('/');
-    expect(r.stack, ['/']);
+    expect(r.stack, ['/', '/people', '/settings']);
+    r.back();
+    expect(r.location, '/people');
+    r.back();
+    expect(r.location, '/');
+    expect(r.canBack, isFalse);
     r.push('/people');
     r.chat('a');
     expect(r.stack, ['/', '/people', '/chat/a']);
     r.back();
     expect(r.location, '/people');
+    r.push('/');
+    expect(r.stack, ['/']);
   });
 
   testWidgets('opening a chat hides the tab bar and back returns', (
