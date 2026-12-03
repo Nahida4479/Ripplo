@@ -90,6 +90,17 @@ void main() {
     expect(find.byType(ChatsView), findsOneWidget);
   });
 
+  testWidgets('swiping a tab moves along the row', (tester) async {
+    final s = scene('chats-list');
+    final router = await pumpApp(tester, s);
+    await tester.fling(find.byType(ChatsView), const Offset(-300, 0), 1500);
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(router.location, '/people');
+    await tester.fling(find.byType(PeopleView), const Offset(300, 0), 1500);
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(router.location, '/');
+  });
+
   test('tabs form a row and back walks it', () {
     final r = RipploRouter();
     r.push('/settings');
