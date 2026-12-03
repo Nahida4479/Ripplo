@@ -59,6 +59,13 @@ Każdy transport przenosi ten sam strumień bajtów, więc jedna osoba może by�
 | Apple Multipeer | nie | 
 | Radio LoRa | Wymagane jest dodatkowe urządzenie |
 
+## Radio LoRa
+
+Ripplo wspiera radia LoRa z firmware Meshtastic. Jeżeli osoba, do której chcesz przesłać wiadomość, jest daleko, to wiadomość może zostać przekazana za pośrednictwem sieci LoRa, a następnie dalej za pomocą urządzeń mesh w rejonie, w którym została odebrana wiadomość.
+
+[!WARNING]
+Ze względu na ograniczenia przez radio LoRa mogą zostać przekazane tylko wiadomości tekstowe.
+
 ## Szyfrowanie
 
 - **Protokołem Signal**, biblioteka `libsignal`, z ochroną postkwantową.
