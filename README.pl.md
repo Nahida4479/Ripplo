@@ -4,7 +4,7 @@
 
 <p align="center"><img src="./public/Ripplo animated banner PL.gif"></p>
 
-<p align="center" style="text-align: center; font-weight: bold;">Komunikator mesh działający offline, z szyfrowaniem end-to-end. Bez serwerów, bez kont, bez internetu: wiadomości przeskakują z telefonu na telefon przez Bluetooth i Wi-Fi.</p>
+<p align="center" style="text-align: center; font-weight: bold;">Komunikator mesh z szyfrowaniem end-to-end działający offline. Bez serwerów, bez kont, bez internetu, wiadomości przeskakują z telefonu na telefon przez Bluetooth, Wi-Fi bądź radia LoRa.</p>
 
 <div align="center">
 <img src="https://img.shields.io/badge/Ripplo-Offline_Mesh_Messenger-blue">
@@ -21,11 +21,11 @@
 # Funkcje
 
 - **Bez serwerów, kont i numerów telefonu, nie potrzeba połączenia z internetem.**
-- Telefony tworzą sieć mesh: każdy telefon w zasięgu może przekazywać wiadomości innym.
+- Telefony tworzą sieć mesh, każdy telefon w zasięgu może przekazywać wiadomości innym.
 - Szyfrowanie end-to-end oficjalną biblioteką Signal `libsignal` dla czatów, grup, wiadomości głosowych, rozmów, zdjęć i filmów. Ochrona postkwantowa: wymiana kluczy PQXDH (X25519 + Kyber-1024 / ML-KEM).
-- Osoby przekazujące wiadomość nie widzą, kto napisał wiadomość.
-- Zaszyfrowana lokalna baza danych, klucz przechowywany w Android Keystore / iOS Keychain.
-- Kilka transportów naraz (BLE, Bluetooth, LAN, Wi-Fi Direct, Wi-Fi Aware, Apple Multipeer). Zawsze używane jest najszybsze działające łącze.
+- Osoby przekazujące pakiet nie widzą, kto napisał wiadomość.
+- Zaszyfrowana lokalna baza danych, klucz przechowywany w Android Keystore.
+- Kilka transportów naraz (BLE, Bluetooth, LAN, Wi-Fi Direct, Wi-Fi Aware, LoRa). Zawsze używane jest najszybsze działające łącze.
 - Dodawanie znajomych kodem QR, linkiem zaproszenia (bez udziału serwera) lub w zakładce Znajdź osoby.
 - Weryfikacja kluczy: porównanie kodów QR osobiście lub potwierdzając ręcznie.
 - Przekazywanie działa przy wyłączonym ekranie.
@@ -40,23 +40,24 @@
 3. Przyznaj uprawnienia, na Androidzie zezwól na przekazywanie w tle.
 4. Dodaj znajomego: otwórz ikonę QR w zakładce **Czaty** i zeskanuj jego kod, wklej link zaproszenia albo wybierz go w zakładce **Znajdź osoby**.
 5. [Zweryfikuj klucz](#weryfikacja-kontaktu) dodanej osoby lub poczekaj na automatyczną weryfikację (jeżeli jesteście w pobliżu).
-6. Napisz wiadomość. Jeśli znajomy jest poza bezpośrednim zasięgiem, przekażą ją inne telefony z Ripplo znajdujące się pomiędzy wami (jeżeli takie są w pobliżu).
+6. Napisz wiadomość. Jeśli znajomy jest poza bezpośrednim zasięgiem, przekażą ją inne telefony z Ripplo znajdujące się pomiędzy wami (jeżeli takie istnieją).
 
 # Jak to działa
 
 ## Transporty
 
-Każdy transport przenosi ten sam strumień bajtów, więc jedna osoba może być osiągalna jednocześnie przez kilka łączy (na przykład Bluetooth Low Energy i WiFi-Direct). Aplikacja mierzy prędkość każdego łącza i zawsze zaszyfrowane wiadomości przez najszybsze i najbardziej stabilnia działające łącze.
+Każdy transport przenosi ten sam strumień bajtów, więc jedna osoba może być osiągalna jednocześnie przez kilka łączy (na przykład Bluetooth Low Energy i WiFi-Direct). Aplikacja mierzy prędkość każdego łącza i wysyła zaszyfrowane pakiety przez najszybsze i najbardziej stabilnie działające łącze.
 
-| Medium | Android | iOS | Android <-> iOS | 
-|---|---|---|---|
-| BLE (GATT) | tak | tak | tak |
-| Bluetooth L2CAP (BLE CoC) | tak (Android 10+) | tak | tak |
-| Bluetooth Long Range | tak | nie | nie |
-| LAN | tak | tak | tak |
-| Wi-Fi Direct | tak | nie | nie |
-| Wi-Fi Aware | tak (Android 8+, wymaga wsparcia sprzętowego) | nie | nie |
-| Apple Multipeer | nie | tak | nie |
+| Medium | Android |
+|---|---|
+| BLE (GATT) | tak | 
+| Bluetooth L2CAP (BLE CoC) | tak (Android 10+) | 
+| Bluetooth Long Range | tak |
+| LAN | tak |
+| Wi-Fi Direct | tak |
+| Wi-Fi Aware | tak | 
+| Apple Multipeer | nie | 
+| Radio LoRa | Wymagane jest dodatkowe urządzenie |
 
 ## Szyfrowanie
 
@@ -103,16 +104,12 @@ Każdy transport przenosi ten sam strumień bajtów, więc jedna osoba może by�
 - Załączniki: 20 MB (przed szyfrowaniem), wysyłane we fragmentach.
 - Prędkość: 200 pakietów/s i 32 MiB w kolejce na łącze; nadmiar jest odrzucany.
 
-## Aktualizacje i integralność
-
-- Gdy jest internet, aplikacja sprawdza najnowsze wydanie na GitHubie i pokazuje okno aktualizacji. Na Androidzie z włączoną automatyczną aktualizacją aplikacja pobiera APK, weryfikuje SHA-256 i certyfikat podpisu, a następnie instaluje aplikację.
-- Na Androidzie aplikacja liczy `SHA-256` własnego zainstalowanego APK i porównuje go z `SHA256SUMS` wydania. Weryfikowane są także kopie udostępnione przez `Quick Share / Nearby Share`. Wynik weryfikacji znajduje się w `Ustawienia` --> `Bezpieczeństwo`.
 
 # Instalacja
 
 ## Android
 
-Pobierz `Ripplo-vX.Y.Z.apk` z [Releases](https://github.com/Nahida4479/Ripplo/releases). Bądź ze strony z [oficjalnej strony](https://ripplo.nahida4479.org/) 
+Pobierz `Ripplo-vX.Y.Z.apk` z [Releases](https://github.com/Nahida4479/Ripplo/releases). Bądź z [oficjalnej strony](https://ripplo.nahida4479.org/) 
 
 <!-- ## IOS
 
