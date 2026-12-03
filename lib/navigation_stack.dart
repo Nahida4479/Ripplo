@@ -19,9 +19,25 @@ class RipploRouter extends ChangeNotifier {
         : null;
   }
 
+  static const tabs = {'/', '/people', '/settings'};
+
+  // Tabs are siblings, not a history: the stack is [home] or [home, tab], so
+  // back from any tab returns to the chats list and nothing piles up.
   void push(String to) {
     if (to == location) return;
-    _stack.add(to);
+    if (tabs.contains(to) && tabs.contains(location)) {
+      if (to == '/') {
+        _stack
+          ..clear()
+          ..add('/');
+      } else if (location == '/') {
+        _stack.add(to);
+      } else {
+        _stack[_stack.length - 1] = to;
+      }
+    } else {
+      _stack.add(to);
+    }
     notifyListeners();
   }
 

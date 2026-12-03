@@ -140,13 +140,13 @@ class _RipploDelegate extends RouterDelegate<Object>
     super.dispose();
   }
 
-  bool _tab(String l) => l == '/' || l == '/people' || l == '/settings';
-
   Page<void> _page(RipploApp a, int i, String l) {
     final key = ValueKey('$i$l');
     final child = _Guard(child: _view(a, l, ValueKey(l)));
-    return _tab(l)
-        ? _InstantPage(key: key, name: l, child: child)
+    return l == '/'
+        ? _HomePage(key: key, name: l, child: child)
+        : RipploRouter.tabs.contains(l)
+        ? _TabPage(key: key, name: l, child: child)
         : MaterialPage<void>(key: key, name: l, child: child);
   }
 
@@ -162,8 +162,8 @@ class _RipploDelegate extends RouterDelegate<Object>
   }
 }
 
-class _InstantPage extends Page<void> {
-  const _InstantPage({super.key, super.name, required this.child});
+class _HomePage extends Page<void> {
+  const _HomePage({super.key, super.name, required this.child});
 
   final Widget child;
 
@@ -174,6 +174,24 @@ class _InstantPage extends Page<void> {
     reverseTransitionDuration: Duration.zero,
     pageBuilder: (context, _, _) => child,
   );
+}
+
+// A tab opens instantly but leaves with the predictive back animation.
+class _TabPage extends Page<void> {
+  const _TabPage({super.key, super.name, required this.child});
+
+  final Widget child;
+
+  @override
+  Route<void> createRoute(BuildContext context) =>
+      _TabRoute(settings: this, builder: (context) => child);
+}
+
+class _TabRoute extends MaterialPageRoute<void> {
+  _TabRoute({super.settings, required super.builder});
+
+  @override
+  Duration get transitionDuration => Duration.zero;
 }
 
 class _Guard extends StatelessWidget {

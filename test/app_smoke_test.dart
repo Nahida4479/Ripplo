@@ -80,8 +80,24 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.byType(SettingsView), findsOneWidget);
     router.back();
-    await tester.pump(const Duration(milliseconds: 100));
-    expect(find.byType(PeopleView), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(router.location, '/');
+    expect(router.canBack, isFalse);
+    expect(find.byType(ChatsView), findsOneWidget);
+  });
+
+  test('tab switches do not pile up history', () {
+    final r = RipploRouter();
+    r.push('/people');
+    r.push('/settings');
+    expect(r.stack, ['/', '/settings']);
+    r.push('/');
+    expect(r.stack, ['/']);
+    r.push('/people');
+    r.chat('a');
+    expect(r.stack, ['/', '/people', '/chat/a']);
+    r.back();
+    expect(r.location, '/people');
   });
 
   testWidgets('opening a chat hides the tab bar and back returns', (
