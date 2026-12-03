@@ -4,7 +4,7 @@
 
 <p align="center"><img src="./public/Ripplo animated banner .gif"></p>
 
-<p align="center" style="text-align: center; font-weight: bold;">An offline, end-to-end encrypted mesh messenger. No servers, no accounts, no internet: messages hop from phone to phone over Bluetooth and Wi-Fi.</p>
+<p align="center" style="text-align: center; font-weight: bold;">An end-to-end encrypted mesh messenger that works offline. No servers, no accounts, no internet, messages hop from phone to phone over Bluetooth, Wi-Fi or LoRa radios.</p>
 
 <div align="center">
 <img src="https://img.shields.io/badge/Ripplo-Offline_Mesh_Messenger-blue">
@@ -19,11 +19,11 @@
 # Features
 
 - **No servers, no accounts, no phone numbers, no internet connection needed.**
-- Phones form a mesh: every phone in range can relay messages for others.
+- Phones form a mesh, every phone in range can relay messages for others.
 - End-to-end encryption with Signal's official `libsignal` library for chats, groups, voice notes, calls, photos and videos. Post-quantum protection: PQXDH (X25519 + Kyber-1024 / ML-KEM) key exchange.
-- Those relaying a message cannot see who wrote it.
-- Encrypted local database, with the key held in the Android Keystore / iOS Keychain.
-- Several transports at once (BLE, Bluetooth, LAN, Wi-Fi Direct, Wi-Fi Aware, Apple Multipeer). The fastest working link is always used.
+- Those relaying a packet cannot see who wrote the message.
+- Encrypted local database, with the key held in the Android Keystore.
+- Several transports at once (BLE, Bluetooth, LAN, Wi-Fi Direct, Wi-Fi Aware, LoRa). The fastest working link is always used.
 - Add friends with a QR code, an invite link (no server involved) or in the Find people tab.
 - Key verification: compare QR codes in person or confirm manually.
 - Relaying works with the screen off.
@@ -40,24 +40,31 @@
 3. Grant the permissions and, on Android, allow background relaying.
 4. Add a friend: open the QR icon in the **Chats** tab and scan their code, paste an invite link, or pick them in the **Find people** tab.
 5. [Verify the key](#verifying-a-contact) of the person you added, or wait for automatic verification (if you are nearby).
-6. Write a message. If your friend is out of direct range, other Ripplo phones between you will relay it (if there are any nearby).
+6. Write a message. If your friend is out of direct range, other Ripplo phones between you will relay it (if there are any).
 
 # How it works
 
 ## Transports
 
-Every transport carries the same byte stream, so one person can be reachable over several links at the same time (for example Bluetooth Low Energy and Wi-Fi Direct). The app measures the speed of each link and always sends the encrypted messages through the fastest and most stable working link.
+Every transport carries the same byte stream, so one person can be reachable over several links at the same time (for example Bluetooth Low Energy and Wi-Fi Direct). The app measures the speed of each link and sends the encrypted packets through the fastest and most stable working link.
 
-| Medium | Android | iOS | Android <-> iOS | 
-|---|---|---|---|
-| BLE (GATT) | yes | yes | yes |
-| Bluetooth L2CAP (BLE CoC) | yes (Android 10+) | yes | yes |
-|Bluetooth Long Range| yes | no | no |
-| LAN | yes | yes | yes |
-| Wi-Fi Direct | yes | no | no |
-| Wi-Fi Aware | yes (Android 8+, needs hardware support) | no | no |
-| Apple Multipeer | no | yes | no |
+| Medium | Android |
+|---|---|
+| BLE (GATT) | yes |
+| Bluetooth L2CAP (BLE CoC) | yes (Android 10+) |
+| Bluetooth Long Range | yes |
+| LAN | yes |
+| Wi-Fi Direct | yes |
+| Wi-Fi Aware | yes |
+| Apple Multipeer | no |
+| LoRa radio | An additional device is required |
 
+## LoRa radio
+
+Ripplo supports LoRa radios running Meshtastic firmware. If the person you want to send a message to is far away, the message can be relayed through the LoRa network, and then onward by mesh devices in the area where the message was received.
+
+> [!WARNING]
+> Due to the limitations of the LoRa radio, only text messages can be relayed through it.
 
 ## Encryption
 
@@ -104,16 +111,12 @@ Every transport carries the same byte stream, so one person can be reachable ove
 - Attachments: 20 MB (before encryption), sent in chunks.
 - Speed: 200 packets/s and 32 MiB queued per link; overflow is dropped.
 
-## Updates and integrity
-
-- When there is internet, the app checks the latest release on GitHub and shows an update window. On Android with auto-update on, the app downloads the APK, verifies the SHA-256 and the signing certificate, and then installs the app.
-- On Android the app computes the `SHA-256` of its own installed APK and compares it with the release's `SHA256SUMS`. Copies shared via `Quick Share / Nearby Share` are verified too. The verification result is in `Settings` --> `Security`.
 
 # Install
 
 ## Android
 
-Download `Ripplo-vX.Y.Z.apk` from [Releases](https://github.com/Nahida4479/Ripplo/releases), or from the [official website](https://ripplo.nahida4479.org/).
+Download `Ripplo-vX.Y.Z.apk` from [Releases](https://github.com/Nahida4479/Ripplo/releases). Or from the [official website](https://ripplo.nahida4479.org/).
 
 <!-- ## IOS
 
