@@ -9,6 +9,9 @@ def ripploDev = System.getenv('RIPPLO_DEV_BUILD') == 'true'
 
 android {
     namespace = "io.github.nahida4479.ripplo"
+    testOptions {
+        unitTests.returnDefaultValues = true
+    }
     def ciNdk = System.getenv("ANDROID_NDK_LATEST_HOME")
     if (ciNdk) {
         ndkPath = ciNdk
