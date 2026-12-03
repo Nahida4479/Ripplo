@@ -12,10 +12,15 @@ internal object LoraTcp {
     private const val START1 = 0x94
     private const val START2 = 0xC3
     private const val MAX = 512
+    @Volatile var net: android.net.Network? = null
 
     fun connect(host: String, port: Int, listener: LoraRadioListener): LoraRadio {
         val s = Socket()
         try {
+            try {
+                net?.bindSocket(s)
+            } catch (ignored: Exception) {
+            }
             s.connect(InetSocketAddress(host, port), 5000)
             s.tcpNoDelay = true
         } catch (e: Exception) {
