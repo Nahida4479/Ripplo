@@ -44,7 +44,8 @@ Future<RipploRouter> pumpApp(
       live: false,
     ),
   );
-  await tester.pump(const Duration(milliseconds: 100));
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 600));
   addTearDown(() async {
     await tester.pumpWidget(const SizedBox.shrink());
     lock.dispose();
@@ -72,18 +73,22 @@ void main() {
     final s = scene('chats-list');
     final router = await pumpApp(tester, s);
     await tester.tap(tabIcon(1));
-    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
     expect(router.location, '/people');
     expect(find.byType(PeopleView), findsOneWidget);
     expect(find.byType(ChatsView), findsNothing);
     await tester.tap(tabIcon(2));
-    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
     expect(find.byType(SettingsView), findsOneWidget);
     router.back();
+    await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
     expect(router.location, '/people');
     expect(find.byType(PeopleView), findsOneWidget);
     router.back();
+    await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
     expect(router.location, '/');
     expect(router.canBack, isFalse);
@@ -94,9 +99,11 @@ void main() {
     final s = scene('chats-list');
     final router = await pumpApp(tester, s);
     await tester.fling(find.byType(ChatsView), const Offset(-300, 0), 1500);
+    await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
     expect(router.location, '/people');
     await tester.fling(find.byType(PeopleView), const Offset(300, 0), 1500);
+    await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
     expect(router.location, '/');
   });
@@ -125,9 +132,11 @@ void main() {
     final s = scene('chats-list');
     final router = await pumpApp(tester, s);
     router.chat(kBobId);
+    await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
     expect(find.byType(RTabBar), findsNothing);
     router.back();
+    await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
     expect(find.byType(ChatsView), findsOneWidget);
     expect(find.byType(RTabBar), findsOneWidget);
@@ -137,12 +146,14 @@ void main() {
     final s = scene('chats-list');
     await pumpApp(tester, s);
     s.state.lockedCall = true;
-    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
     expect(find.byType(ChatsView), findsNothing);
     expect(find.byType(RTabBar), findsNothing);
     expect(find.text('Ripplo…'), findsOneWidget);
     s.state.lockedCall = false;
-    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
     expect(find.byType(ChatsView), findsOneWidget);
   });
 

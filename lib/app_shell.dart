@@ -194,7 +194,23 @@ class _TabRoute extends MaterialPageRoute<void> {
   _TabRoute({super.settings, required super.builder});
 
   @override
-  Duration get transitionDuration => Duration.zero;
+  Duration get transitionDuration => kMotion;
+
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) => FadeTransition(
+    opacity: CurvedAnimation(parent: animation, curve: kMotionCurve),
+    child: super.buildTransitions(
+      context,
+      animation,
+      secondaryAnimation,
+      child,
+    ),
+  );
 }
 
 // A horizontal swipe on a tab moves along the row: left goes to the next tab,

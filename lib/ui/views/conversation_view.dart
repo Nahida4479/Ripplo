@@ -1238,12 +1238,36 @@ class ChatViewState extends State<ChatView> {
                   style: _s(context, 11, c.danger),
                 ),
               ),
-              RBtn(
-                text: t('retry'),
-                sm: true,
+              Pressable(
+                label: t('retry'),
+                radius: kRadiusPill,
                 onTap: () => fire(api.retry(m.id)),
+                builder: (context, pressed) => AnimatedOpacity(
+                  duration: motion(context, kMotion),
+                  opacity: pressed ? .6 : 1,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 8,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: gapped([
+                        Lucide(
+                          LucideIcons.refreshCw,
+                          size: 14,
+                          color: c.danger,
+                        ),
+                        Text(
+                          t('retry'),
+                          style: _s(context, 13, c.danger, w: FontWeight.w600),
+                        ),
+                      ], 4),
+                    ),
+                  ),
+                ),
               ),
-            ], 6),
+            ], 8),
           ),
         ),
       );

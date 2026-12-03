@@ -232,8 +232,9 @@ class _BackupCardState extends State<BackupCard> {
   Widget _hint(String text) =>
       Text(text, style: rs(context, RipploText.rowHint, context.rc.text2));
 
-  Widget _acts(List<Widget> kids) =>
-      Row(children: gapped([for (final k in kids) Expanded(child: k)], 8));
+  Widget _acts(List<Widget> kids) => Row(
+    children: gapped([for (final k in kids) Expanded(child: k)], kRowGap),
+  );
 
   Widget _stack(List<Widget> kids) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -291,7 +292,7 @@ class _BackupCardState extends State<BackupCard> {
           _bold(t('codeTitle')),
           const SizedBox(height: 12),
           _codeGrid(),
-          const SizedBox(height: 8),
+          const SizedBox(height: 12),
           RBtn(
             text: t('codeCopy'),
             block: true,
@@ -301,7 +302,7 @@ class _BackupCardState extends State<BackupCard> {
           const SizedBox(height: 12),
           if (_setup) ...[
             _hint(t('codeWarn')),
-            const SizedBox(height: 8),
+            const SizedBox(height: 12),
             RBtn(text: t('codeWritten'), block: true, onTap: _wrote),
           ] else
             RBtn(text: t('done'), block: true, onTap: _close),
