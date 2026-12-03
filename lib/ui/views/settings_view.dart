@@ -161,6 +161,7 @@ class _SettingsViewState extends State<SettingsView> {
   bridge.Unsub? _offLora;
   bridge.LoraStatus _lora = bridge.LoraStatus.off;
   bridge.LoraInfo _loraInfo = bridge.LoraInfo.empty;
+  bool _loraOnly = false;
 
   RipploState get _state => widget.state ?? api.state;
   bridge.Mesh get _mesh => widget.mesh ?? bridge.mesh;
@@ -284,8 +285,7 @@ class _SettingsViewState extends State<SettingsView> {
   Future<String?> _pickLogRecipient() {
     final people = <({String id, String name, bool near})>[
       for (final id in _state.contacts.keys.toList())
-        if (_state.contact(id) case final c?
-            when !js.truthy(c.request))
+        if (_state.contact(id) case final c? when !js.truthy(c.request))
           (
             id: c.id,
             name: c.name.isNotEmpty ? c.name : c.id,
@@ -366,6 +366,11 @@ class _SettingsViewState extends State<SettingsView> {
 
   bool _loraScanning = false;
 
+  Future<void> _setLoraOnly(bool on) async {
+    setState(() => _loraOnly = on);
+    await _mesh.setLoraOnly(on);
+  }
+
   Future<void> _loraDevScan() async {
     setState(() => _loraScanning = true);
     await _mesh.loraScan();
@@ -384,9 +389,11 @@ class _SettingsViewState extends State<SettingsView> {
     final caps = await _mesh.getBleCaps();
     final native = await _mesh.getDiag();
     final li = _loraShown ? await _mesh.loraInfo() : bridge.LoraInfo.empty;
+    final only = _loraShown ? await _mesh.loraOnly() : false;
     if (!mounted) return;
     setState(() {
       _loraInfo = li;
+      _loraOnly = only;
       _devTransports = tr;
       _bleCaps = caps;
       _devLog =
@@ -844,10 +851,13 @@ class _SettingsViewState extends State<SettingsView> {
             _twoLine(
               context,
               on ? (l.radioName ?? t('loraTitle')) : t('loraTitle'),
-              stateText,
+              on
+                  ? (l.link == null
+                        ? ''
+                        : t(l.link == 'tcp' ? 'loraWifi' : 'loraBluetooth'))
+                  : stateText,
             ),
-            if (on && l.link != null)
-              _Chip(t(l.link == 'tcp' ? 'loraWifi' : 'loraBluetooth')),
+            if (on) _Chip(t('loraConnected'), kind: RChipKind.ok),
           ],
         ),
         RRow(
@@ -874,9 +884,7 @@ class _SettingsViewState extends State<SettingsView> {
           RRow(
             children: [
               Lucide(LucideIcons.triangleAlert, size: 22, strokeWidth: 1.75),
-              Expanded(
-                child: _hint(t('loraFailed', {'err': l.error}), dy: -1),
-              ),
+              Expanded(child: _hint(t('loraFailed', {'err': l.error}), dy: -1)),
             ],
           ),
         if (l.radioName == null || l.state == 'off') ...[
@@ -1225,6 +1233,8 @@ class _SettingsViewState extends State<SettingsView> {
           ]),
         ],
       ),
+      _toggle2(t('devLoraOnly'), _loraOnly, _setLoraOnly),
+      if (_loraOnly) _hintRow(t('devLoraOnlyHint')),
       RRow(
         children: [
           Expanded(child: _lbl(t('devLoraState'))),

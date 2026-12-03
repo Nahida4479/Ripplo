@@ -221,6 +221,8 @@ const Map<String, String> _en = {
   'viaPhones_one': 'Delivered via 1 phone',
   'viaPhones_other': 'Delivered via {n} phones',
   'outOfMeshRange': 'Contact is out of mesh range',
+  'deliveredTo': 'Delivered to: {names}',
+  'notReached': 'Out of range: {names}',
   'appearance': 'Appearance',
   'themeMode': 'Theme',
   'mode_system': 'System',
@@ -349,6 +351,9 @@ const Map<String, String> _en = {
   'devLoraCounters': 'Packets sent over LoRa: {tx} / received: {rx}',
   'devLoraForceHint':
       'Other links to this phone are dropped, so messages to it travel over LoRa only (needs a connected radio). Close ends it.',
+  'devLoraOnly': 'Send my messages over LoRa only',
+  'devLoraOnlyHint':
+      'Test mode: messages go out through the LoRa radio even when the phone is in Bluetooth or Wi-Fi range. Without a connected radio they will not be sent. Turn it off when done.',
   'devClose': 'Close link',
   'devStarted': 'Connection attempt started',
   'devForceRunning': 'Dropping other links and forcing the chosen one (up to 15 s to find the phone, 7 s to connect)',
@@ -612,6 +617,8 @@ const Map<String, String> _pl = {
   'viaPhones_few': 'Dostarczono przez {n} telefony',
   'viaPhones_many': 'Dostarczono przez {n} telefonów',
   'outOfMeshRange': 'Kontakt jest poza zasięgiem sieci',
+  'deliveredTo': 'Dostarczono do: {names}',
+  'notReached': 'Poza zasięgiem: {names}',
   'appearance': 'Wygląd',
   'themeMode': 'Motyw',
   'mode_system': 'Systemowy',
@@ -741,6 +748,9 @@ const Map<String, String> _pl = {
   'devLoraForceHint':
       'Pozostałe łącza z tym telefonem są rozłączane, więc wiadomości do niego idą tylko przez LoRa (wymaga połączonego radia). Zamknij kończy tryb.',
   'devConnectBtn': 'Połącz',
+  'devLoraOnly': 'Wysyłaj moje wiadomości tylko przez LoRa',
+  'devLoraOnlyHint':
+      'Tryb testowy: wiadomości wychodzą przez radio LoRa nawet gdy telefon jest w zasięgu Bluetooth lub Wi-Fi. Bez połączonego radia nie zostaną wysłane. Wyłącz po teście.',
   'devClose': 'Zamknij łącze',
   'devStarted': 'Rozpoczęto próbę połączenia',
   'devForceRunning': 'Rozłączam inne łącza i wymuszam wybrane (do 15 s na znalezienie telefonu, 7 s na połączenie)',

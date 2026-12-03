@@ -80,8 +80,43 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.byType(SettingsView), findsOneWidget);
     router.back();
-    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(router.location, '/people');
     expect(find.byType(PeopleView), findsOneWidget);
+    router.back();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(router.location, '/');
+    expect(router.canBack, isFalse);
+    expect(find.byType(ChatsView), findsOneWidget);
+  });
+
+  testWidgets('swiping a tab moves along the row', (tester) async {
+    final s = scene('chats-list');
+    final router = await pumpApp(tester, s);
+    await tester.fling(find.byType(ChatsView), const Offset(-300, 0), 1500);
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(router.location, '/people');
+    await tester.fling(find.byType(PeopleView), const Offset(300, 0), 1500);
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(router.location, '/');
+  });
+
+  test('tabs form a row and back walks it', () {
+    final r = RipploRouter();
+    r.push('/settings');
+    expect(r.stack, ['/', '/people', '/settings']);
+    r.back();
+    expect(r.location, '/people');
+    r.back();
+    expect(r.location, '/');
+    expect(r.canBack, isFalse);
+    r.push('/people');
+    r.chat('a');
+    expect(r.stack, ['/', '/people', '/chat/a']);
+    r.back();
+    expect(r.location, '/people');
+    r.push('/');
+    expect(r.stack, ['/']);
   });
 
   testWidgets('opening a chat hides the tab bar and back returns', (
@@ -90,10 +125,10 @@ void main() {
     final s = scene('chats-list');
     final router = await pumpApp(tester, s);
     router.chat(kBobId);
-    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 600));
     expect(find.byType(RTabBar), findsNothing);
     router.back();
-    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 600));
     expect(find.byType(ChatsView), findsOneWidget);
     expect(find.byType(RTabBar), findsOneWidget);
   });

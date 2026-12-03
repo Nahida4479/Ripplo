@@ -19,13 +19,13 @@ const slim = r => {
 
 const loadReleases = async () => {
   try {
-    const c = JSON.parse(sessionStorage.getItem('ripplo-rel'))
+    const c = JSON.parse(sessionStorage.getItem('ripplo-rel2'))
     if (c && Date.now() - c.t < 600000) return c.d
   } catch {}
   const res = await fetch(`https://api.github.com/repos/${REPO}/releases?per_page=100`, { headers: { Accept: 'application/vnd.github+json' } })
   if (!res.ok) throw new Error(res.status)
-  const d = (await res.json()).filter(r => !r.draft).map(slim)
-  try { sessionStorage.setItem('ripplo-rel', JSON.stringify({ t: Date.now(), d })) } catch {}
+  const d = (await res.json()).filter(r => !r.draft && !r.prerelease).map(slim)
+  try { sessionStorage.setItem('ripplo-rel2', JSON.stringify({ t: Date.now(), d })) } catch {}
   return d
 }
 

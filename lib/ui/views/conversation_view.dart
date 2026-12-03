@@ -24,7 +24,7 @@ import '../../util/coded_link_check.dart';
 const TextLeadingDistribution _even = TextLeadingDistribution.even;
 const int _maxStaged = 10;
 const int _waveBars = 40;
-const double _swipe = 56;
+const double _swipe = 44;
 
 Widget _u(double dy, Widget w) =>
     Transform.translate(offset: Offset(0, -dy), child: w);
@@ -475,7 +475,25 @@ class ChatViewState extends State<ChatView> {
 
   String snippet(Msg m) => (m.text ?? '').ifEmpty(kindLabel(m.att?.kind));
 
+  String _names(Iterable<Object?> ids) => ids.map((x) => whoName(x)).join(', ');
+
+  String? groupLabel(Msg m) {
+    if (!isGroup || m.from != 'me') return null;
+    final un = m.undelivered ?? const <Object?>[];
+    final me = st.profile?.ripploId;
+    final done = (chat?.members ?? const <Object?>[])
+        .where((x) => x != me && !un.contains(x))
+        .toList();
+    if (done.isEmpty) return null;
+    final ok = t('deliveredTo', {'names': _names(done)});
+    return un.isEmpty ? ok : '$ok · ${t('notReached', {'names': _names(un)})}';
+  }
+
   String statusLabel(Msg m) {
+    final g = groupLabel(m);
+    if (g != null && (m.status == 'delivered' || m.status == 'out_of_range')) {
+      return g;
+    }
     final hops = (m['hops'] as num?) ?? 0;
     return m.status == 'delivered' && hops > 1
         ? t('viaPhones', {'n': hops - 1})
@@ -598,7 +616,11 @@ class ChatViewState extends State<ChatView> {
     swiped = false;
     final d = SwipeDrag(m, e.position.dx, e.position.dy);
     drag = d;
-    if (m.from == 'me') {
+    final box = keys[m.id]?.currentContext?.findRenderObject();
+    final onBubble =
+        box is RenderBox &&
+        box.paintBounds.contains(box.globalToLocal(e.position));
+    if (m.from == 'me' && onBubble) {
       d.press = Timer(const Duration(milliseconds: 550), () {
         if (identical(drag, d) && !d.locked) {
           swiped = true;
@@ -1210,7 +1232,9 @@ class ChatViewState extends State<ChatView> {
               _u(
                 0.5,
                 Text(
-                  status == 'failed' ? t('status_failed') : t('outOfMeshRange'),
+                  status == 'failed'
+                      ? t('status_failed')
+                      : (groupLabel(m) ?? t('outOfMeshRange')),
                   style: _s(context, 11, c.danger),
                 ),
               ),
@@ -1305,19 +1329,13 @@ class ChatViewState extends State<ChatView> {
         0,
         0,
       ),
-      child: Listener(
-        onPointerDown: (e) => onDown(e, m),
-        onPointerMove: onMove,
-        onPointerUp: (_) => endDrag(true),
-        onPointerCancel: (_) => endDrag(false),
-        child: GestureDetector(
-          onTap: () => toggleStatus(m),
-          onSecondaryTap: out ? () => confirmUnsend(m) : null,
-          child: bubble,
-        ),
+      child: GestureDetector(
+        onTap: () => toggleStatus(m),
+        onSecondaryTap: out ? () => confirmUnsend(m) : null,
+        child: bubble,
       ),
     );
-    return Align(
+    final row = Align(
       alignment: out ? Alignment.centerRight : Alignment.centerLeft,
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: maxW),
@@ -1348,6 +1366,14 @@ class ChatViewState extends State<ChatView> {
           ],
         ),
       ),
+    );
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (e) => onDown(e, m),
+      onPointerMove: onMove,
+      onPointerUp: (_) => endDrag(true),
+      onPointerCancel: (_) => endDrag(false),
+      child: row,
     );
   }
 

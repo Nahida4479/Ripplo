@@ -2,6 +2,7 @@ package io.github.nahida4479.ripplo.platform
 
 import android.content.Context
 import android.util.Base64
+import io.github.nahida4479.ripplo.MainActivity
 import io.github.nahida4479.ripplo.R
 import io.github.nahida4479.ripplo.calls.Ringer
 import io.github.nahida4479.ripplo.crypto.SignalCore
@@ -183,6 +184,7 @@ internal object Opener {
                 return NONE
             }
             Ringer.startFor(ctx, Notifier.RING_MS)
+            MainActivity.armOverLock(ctx, Notifier.RING_MS + 5000)
             return arrayOf("1", callId)
         }
         if (k == "end") {
