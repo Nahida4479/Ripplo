@@ -1169,14 +1169,18 @@ class ChatViewState extends State<ChatView> {
             onNotification: _onMetrics,
             child: NotificationListener<ScrollNotification>(
               onNotification: _onScroll,
-              child: SingleChildScrollView(
-                controller: scroll,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: gapped(items, 4, vertical: true),
+              child: GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onTap: focus.unfocus,
+                child: SingleChildScrollView(
+                  controller: scroll,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: gapped(items, 4, vertical: true),
+                    ),
                   ),
                 ),
               ),
