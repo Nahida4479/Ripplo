@@ -8,12 +8,17 @@ import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.Context
 import android.content.pm.PackageManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.os.Build
 import android.os.ParcelUuid
 import io.github.nahida4479.ripplo.platform.Diag
 import java.net.Inet4Address
+import java.net.InetSocketAddress
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.Executors
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -143,6 +148,47 @@ internal class LoraScan(private val ctx: Context) {
     }
 
     fun lan(ms: Long): List<LoraFound> {
+        val out = ArrayList(mdns(ms))
+        if (out.isEmpty()) out.addAll(probe())
+        return out
+    }
+
+    private fun probe(): List<LoraFound> {
+        val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager? ?: return emptyList()
+        val net = cm.allNetworks.firstOrNull { cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true }
+            ?: return emptyList()
+        LoraTcp.net = net
+        val addr = cm.getLinkProperties(net)?.linkAddresses?.firstOrNull { it.address is Inet4Address } ?: return emptyList()
+        val me = addr.address.address
+        val bits = addr.prefixLength.coerceIn(24, 30)
+        val mask = (-1 shl (32 - bits))
+        val base = ((me[0].toInt() and 255) shl 24 or ((me[1].toInt() and 255) shl 16) or ((me[2].toInt() and 255) shl 8) or (me[3].toInt() and 255)) and mask
+        val hits = ConcurrentLinkedQueue<LoraFound>()
+        val pool = Executors.newFixedThreadPool(32)
+        for (i in 1 until (1 shl (32 - bits)) - 1) {
+            val ip = base or i
+            val host = "${ip ushr 24 and 255}.${ip ushr 16 and 255}.${ip ushr 8 and 255}.${ip and 255}"
+            if (host == addr.address.hostAddress) continue
+            pool.execute {
+                try {
+                    val s = net.socketFactory.createSocket()
+                    try {
+                        s.connect(InetSocketAddress(host, 4403), 400)
+                        hits.add(LoraFound("tcp:$host:4403", host, "tcp"))
+                    } finally {
+                        s.close()
+                    }
+                } catch (ignored: Exception) {
+                }
+            }
+        }
+        pool.shutdown()
+        pool.awaitTermination(8, TimeUnit.SECONDS)
+        Diag.i("lora wifi probe found ${hits.size} radio(s) on the subnet")
+        return hits.toList()
+    }
+
+    private fun mdns(ms: Long): List<LoraFound> {
         val out = ArrayList<LoraFound>()
         val n = ctx.getSystemService(Context.NSD_SERVICE) as NsdManager? ?: return out
         val queue = LinkedBlockingQueue<NsdServiceInfo>()

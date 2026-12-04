@@ -535,20 +535,9 @@ class _SettingsViewState extends State<SettingsView> {
   Widget _sm(String text, VoidCallback? onTap, {bool ghost = false}) =>
       IntrinsicWidth(
         child: RBtn(
-          sm: true,
+          text: text,
           kind: ghost ? RBtnKind.ghost : RBtnKind.primary,
           onTap: onTap,
-          child: Transform.translate(
-            offset: const Offset(0, -1.5),
-            child: Text(
-              text,
-              style: rs(
-                context,
-                RipploText.btnSm,
-                ghost ? context.rc.text : context.rc.onAccent,
-              ),
-            ),
-          ),
         ),
       );
 
@@ -1128,20 +1117,21 @@ class _SettingsViewState extends State<SettingsView> {
         if (!fromPlay)
           RRow(
             children: [
-              _sm(
-                t(u.checking ? 'checking' : 'checkNow'),
-                u.checking ? null : () => widget.onCheckUpdate?.call(true),
-              ),
-              const Expanded(child: SizedBox()),
-              if (u.available && _android && (u.apkUrl ?? '').isNotEmpty)
+              _acts([
                 _sm(
-                  t('install'),
-                  u.installing || u.checking
-                      ? null
-                      : () => widget.onInstall?.call(),
-                )
-              else if (u.available)
-                _sm(t('openRelease'), () => _open(u.url ?? '')),
+                  t(u.checking ? 'checking' : 'checkNow'),
+                  u.checking ? null : () => widget.onCheckUpdate?.call(true),
+                ),
+                if (u.available && _android && (u.apkUrl ?? '').isNotEmpty)
+                  _sm(
+                    t('install'),
+                    u.installing || u.checking
+                        ? null
+                        : () => widget.onInstall?.call(),
+                  )
+                else if (u.available)
+                  _sm(t('openRelease'), () => _open(u.url ?? '')),
+              ], start: true),
             ],
           ),
         if (_android && !fromPlay)
@@ -1412,8 +1402,10 @@ class _SettingsViewState extends State<SettingsView> {
                   onChanged: (v) => setState(() => _forceSpec[n.node] = v),
                 ),
               ),
-              _sm(t('devConnectBtn'), () => _forceConnect(n)),
-              _sm(t('devClose'), () => _forceClose(n), ghost: true),
+              _acts([
+                _sm(t('devConnectBtn'), () => _forceConnect(n)),
+                _sm(t('devClose'), () => _forceClose(n), ghost: true),
+              ]),
             ],
           ),
           if (_specOf(n) == 'lora') _hintRow(t('devLoraForceHint')),
