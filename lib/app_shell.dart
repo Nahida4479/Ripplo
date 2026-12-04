@@ -146,10 +146,8 @@ class _RipploDelegate extends RouterDelegate<Object>
     final child = RipploRouter.tabs.contains(l)
         ? _TabSwipe(router: a.router, loc: l, child: guarded)
         : guarded;
-    return l == '/'
-        ? _HomePage(key: key, name: l, child: child)
-        : RipploRouter.tabs.contains(l)
-        ? _TabPage(key: key, name: l, child: child)
+    return RipploRouter.tabs.contains(l)
+        ? _TabPage(key: key, name: l, instant: l == '/', child: child)
         : MaterialPage<void>(key: key, name: l, child: child);
   }
 
@@ -165,36 +163,36 @@ class _RipploDelegate extends RouterDelegate<Object>
   }
 }
 
-class _HomePage extends Page<void> {
-  const _HomePage({super.key, super.name, required this.child});
-
-  final Widget child;
-
-  @override
-  Route<void> createRoute(BuildContext context) => PageRouteBuilder<void>(
-    settings: this,
-    transitionDuration: Duration.zero,
-    reverseTransitionDuration: Duration.zero,
-    pageBuilder: (context, _, _) => child,
-  );
-}
-
-// A tab opens instantly but leaves with the predictive back animation.
+// Every tab slides in and out with the same transition, whichever way it is
+// reached. Only the home tab, which is there from launch, appears instantly.
 class _TabPage extends Page<void> {
-  const _TabPage({super.key, super.name, required this.child});
+  const _TabPage({
+    super.key,
+    super.name,
+    required this.instant,
+    required this.child,
+  });
 
+  final bool instant;
   final Widget child;
 
   @override
   Route<void> createRoute(BuildContext context) =>
-      _TabRoute(settings: this, builder: (context) => child);
+      _TabRoute(settings: this, instant: instant, builder: (context) => child);
 }
 
 class _TabRoute extends MaterialPageRoute<void> {
-  _TabRoute({super.settings, required super.builder});
+  _TabRoute({
+    super.settings,
+    required this.instant,
+    required super.builder,
+  });
+
+  final bool instant;
 
   @override
-  Duration get transitionDuration => Duration.zero;
+  Duration get transitionDuration =>
+      instant ? Duration.zero : super.transitionDuration;
 }
 
 // A horizontal swipe on a tab moves along the row: left goes to the next tab,
