@@ -666,6 +666,35 @@ class RRow extends StatelessWidget {
   }
 }
 
+/// Leading row icon drawn inside a small rounded frame.
+class RIconFrame extends StatelessWidget {
+  const RIconFrame(this.icon, {super.key, this.color});
+
+  final LucideData icon;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.rc;
+    return Container(
+      width: kIconFrameSize,
+      height: kIconFrameSize,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: c.surface2,
+        border: Border.all(color: c.border, width: kBorderWidth),
+        borderRadius: BorderRadius.circular(kIconFrameRadius),
+      ),
+      child: Lucide(
+        icon,
+        size: kIconFrameGlyph,
+        strokeWidth: kIconStroke,
+        color: color ?? c.text,
+      ),
+    );
+  }
+}
+
 class RLabel extends StatelessWidget {
   const RLabel(this.text, {super.key, this.color});
 

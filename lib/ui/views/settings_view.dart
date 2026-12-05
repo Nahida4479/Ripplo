@@ -699,7 +699,7 @@ class _SettingsViewState extends State<SettingsView> {
         RRow(
           onTap: widget.onMyCode ?? () => ui.add = const AddRequest(),
           children: [
-            Lucide(LucideIcons.qrCode, size: 22, strokeWidth: 1.75),
+            RIconFrame(LucideIcons.qrCode),
             Expanded(child: _lbl(t('myCode'))),
           ],
         ),
@@ -828,7 +828,7 @@ class _SettingsViewState extends State<SettingsView> {
 
   Widget _loraAutoRow(bridge.LoraStatus l, ValueChanged<bool> on) => RRow(
     children: [
-      Lucide(LucideIcons.refreshCw, size: 22, strokeWidth: 1.75),
+      RIconFrame(LucideIcons.refreshCw),
       _oneLine(context, t('loraAuto')),
       RSwitch(value: l.auto, onChanged: on, label: t('loraAuto')),
     ],
@@ -847,7 +847,7 @@ class _SettingsViewState extends State<SettingsView> {
       children: [
         RRow(
           children: [
-            Lucide(LucideIcons.waves, size: 22, strokeWidth: 1.75),
+            RIconFrame(LucideIcons.waves),
             _twoLine(
               context,
               on ? (l.radioName ?? t('loraTitle')) : t('loraTitle'),
@@ -866,7 +866,7 @@ class _SettingsViewState extends State<SettingsView> {
             unawaited(_mesh.loraScan());
           },
           children: [
-            Lucide(LucideIcons.search, size: 22, strokeWidth: 1.75),
+            RIconFrame(LucideIcons.search),
             Expanded(
               child: _hint(
                 l.surveyAt == 0
@@ -883,7 +883,7 @@ class _SettingsViewState extends State<SettingsView> {
         if (l.state != 'connected' && l.error.isNotEmpty)
           RRow(
             children: [
-              Lucide(LucideIcons.triangleAlert, size: 22, strokeWidth: 1.75),
+              RIconFrame(LucideIcons.triangleAlert),
               Expanded(child: _hint(t('loraFailed', {'err': l.error}), dy: -1)),
             ],
           ),
@@ -904,7 +904,7 @@ class _SettingsViewState extends State<SettingsView> {
         ] else ...[
           RRow(
             children: [
-              Lucide(LucideIcons.settings, size: 22, strokeWidth: 1.75),
+              RIconFrame(LucideIcons.settings),
               _oneLine(context, '${t('loraHopLimit')}: ${l.hopLimit}'),
             ],
           ),
@@ -925,7 +925,7 @@ class _SettingsViewState extends State<SettingsView> {
           }),
           RRow(
             children: [
-              Lucide(LucideIcons.cloudOff, size: 22, strokeWidth: 1.75),
+              RIconFrame(LucideIcons.cloudOff),
               _acts([
                 _sm(
                   t('loraDisconnect'),
@@ -999,11 +999,7 @@ class _SettingsViewState extends State<SettingsView> {
           RRow(
             color: c.danger,
             children: [
-              Lucide(
-                LucideIcons.triangleAlert,
-                size: kIconSize,
-                color: c.danger,
-              ),
+              RIconFrame(LucideIcons.triangleAlert, color: c.danger),
               Expanded(
                 child: Transform.translate(
                   offset: const Offset(0, -1),
@@ -1023,7 +1019,7 @@ class _SettingsViewState extends State<SettingsView> {
           constraints: const BoxConstraints(minHeight: 60),
           child: RRow(
             children: [
-              Lucide(icon, size: 22, strokeWidth: 1.75),
+              RIconFrame(icon),
               _twoLine(context, t('integrity'), t(hint), lift: 1),
             ],
           ),
@@ -1032,9 +1028,9 @@ class _SettingsViewState extends State<SettingsView> {
           color: s.insecureStorage ? c.warn : null,
           children: [
             if (s.insecureStorage)
-              Lucide(LucideIcons.triangleAlert, size: 22)
+              RIconFrame(LucideIcons.triangleAlert, color: c.warn)
             else
-              Lucide(LucideIcons.shieldCheck, size: 22, strokeWidth: 1.75),
+              RIconFrame(LucideIcons.shieldCheck),
             _twoLine(
               context,
               t('dbEncryption'),
@@ -1045,7 +1041,7 @@ class _SettingsViewState extends State<SettingsView> {
         ),
         RRow(
           children: [
-            Lucide(LucideIcons.lock, size: 22, strokeWidth: 1.75),
+            RIconFrame(LucideIcons.lock),
             _twoLine(context, t('signal'), t('signalInfo')),
           ],
         ),
