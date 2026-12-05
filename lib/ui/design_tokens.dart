@@ -273,6 +273,9 @@ const double kEmptyPadY = 32;
 const double kEmptyPadX = 16;
 const double kIconSize = 22;
 const double kIconStroke = 1.75;
+const double kIconFrameSize = 36;
+const double kIconFrameRadius = 10;
+const double kIconFrameGlyph = 20;
 
 const double kBorderWidth = 1;
 const double kFocusOutline = 2;
