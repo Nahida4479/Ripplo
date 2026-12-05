@@ -19,6 +19,9 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
         // automatic detection only looks over Wi-Fi: a Bluetooth radio usually wants a pairing key nobody can enter
         // in the background, so Bluetooth is left to the manual setup list
         const val AUTO_MS = 15L * 60L * 1000L
+        // a look that finds nothing is repeated a few times shortly after the app opens: Wi-Fi and mDNS can be slow
+        const val QUICK_TRIES = 3
+        const val QUICK_MS = 20000L
     }
 
     private val prefs = ctx.getSharedPreferences("ripplo_lora", Context.MODE_PRIVATE)
@@ -42,6 +45,7 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
     @Volatile private var surveyBleAt = 0L
     @Volatile private var autoAt = 0L
     @Volatile private var autoNow = true
+    @Volatile private var quickTries = 0
     @Volatile private var surveying = false
     @Volatile private var surveyNow = false
     private val tx = AtomicLong()
@@ -69,10 +73,12 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
     // The app was opened (or a radio link dropped): look for a Wi-Fi radio again right away.
     fun wake() {
         autoNow = true
+        quickTries = QUICK_TRIES
     }
 
     override fun startImpl() {
         autoNow = true
+        quickTries = QUICK_TRIES
         state = if (auto() || own() != null) "scanning" else "off"
     }
 
@@ -135,6 +141,10 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
             if (own() != null) {
                 lastError = "radio not found nearby"
                 changed()
+            } else if (quickTries > 0) {
+                quickTries--
+                retryAt = System.currentTimeMillis() + QUICK_MS
+                autoNow = true
             }
             return
         }
@@ -228,6 +238,7 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
             ok
         }
         link = l
+        if (r.link == "tcp") prefs.edit().putString("lastTcp", r.id).putString("lastTcpName", r.name).apply()
         state = "connected"
         Diag.stage("lora", "", "linked", "radio ${r.name} ready over ${r.link}")
         surveyNow = true

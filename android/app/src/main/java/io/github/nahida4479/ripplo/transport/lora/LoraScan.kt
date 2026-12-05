@@ -147,24 +147,57 @@ internal class LoraScan(private val ctx: Context) {
         out
     }
 
-    fun lan(ms: Long): List<LoraFound> {
-        val out = ArrayList(mdns(ms))
-        if (out.isEmpty()) out.addAll(probe())
-        return out
+    // The Wi-Fi network, remembered for every TCP connection to a radio. Without it Android sends the connection over
+    // the default network, which is mobile data whenever the Wi-Fi has no internet (a radio's own access point, a
+    // router with no uplink), and the radio can never be reached.
+    private fun wifiNet(): android.net.Network? {
+        val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager? ?: return null
+        val net = cm.allNetworks.firstOrNull { cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true }
+        LoraTcp.net = net
+        return net
     }
 
-    private fun probe(): List<LoraFound> {
+    // the radio this phone talked to last time over Wi-Fi: asking it directly beats waiting for mDNS
+    private fun remembered(net: android.net.Network?): LoraFound? {
+        val prefs = ctx.getSharedPreferences("ripplo_lora", Context.MODE_PRIVATE)
+        val id = prefs.getString("lastTcp", null) ?: return null
+        val hostPort = id.removePrefix("tcp:")
+        val host = hostPort.substringBeforeLast(":")
+        val port = hostPort.substringAfterLast(":").toIntOrNull() ?: return null
+        return try {
+            val sock = net?.socketFactory?.createSocket() ?: java.net.Socket()
+            try {
+                sock.connect(InetSocketAddress(host, port), 1500)
+            } finally {
+                sock.close()
+            }
+            Diag.i("lora remembered radio $host answers")
+            LoraFound(id, prefs.getString("lastTcpName", null) ?: host, "tcp")
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    fun lan(ms: Long): List<LoraFound> {
+        val net = wifiNet()
+        val out = LinkedHashMap<String, LoraFound>()
+        remembered(net)?.let { out[it.id] = it }
+        for (f in mdns(ms)) out.putIfAbsent(f.id, f)
+        if (out.isEmpty()) for (f in probe(net)) out.putIfAbsent(f.id, f)
+        return out.values.toList()
+    }
+
+    private fun probe(net: android.net.Network?): List<LoraFound> {
         val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager? ?: return emptyList()
-        val net = cm.allNetworks.firstOrNull { cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true }
-            ?: return emptyList()
-        LoraTcp.net = net
+        if (net == null) return emptyList()
         val addr = cm.getLinkProperties(net)?.linkAddresses?.firstOrNull { it.address is Inet4Address } ?: return emptyList()
         val me = addr.address.address
-        val bits = addr.prefixLength.coerceIn(24, 30)
+        // a /22 (1022 hosts) is the widest net worth sweeping; a wider one still gets the 1022 hosts around the phone
+        val bits = addr.prefixLength.coerceIn(22, 30)
         val mask = (-1 shl (32 - bits))
         val base = ((me[0].toInt() and 255) shl 24 or ((me[1].toInt() and 255) shl 16) or ((me[2].toInt() and 255) shl 8) or (me[3].toInt() and 255)) and mask
         val hits = ConcurrentLinkedQueue<LoraFound>()
-        val pool = Executors.newFixedThreadPool(32)
+        val pool = Executors.newFixedThreadPool(64)
         for (i in 1 until (1 shl (32 - bits)) - 1) {
             val ip = base or i
             val host = "${ip ushr 24 and 255}.${ip ushr 16 and 255}.${ip ushr 8 and 255}.${ip and 255}"
@@ -183,7 +216,8 @@ internal class LoraScan(private val ctx: Context) {
             }
         }
         pool.shutdown()
-        pool.awaitTermination(8, TimeUnit.SECONDS)
+        pool.awaitTermination(14, TimeUnit.SECONDS)
+        pool.shutdownNow()
         Diag.i("lora wifi probe found ${hits.size} radio(s) on the subnet")
         return hits.toList()
     }
