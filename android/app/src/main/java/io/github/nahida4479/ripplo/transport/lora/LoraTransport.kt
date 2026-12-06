@@ -135,6 +135,7 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
         state = "scanning"
         changed()
         val found = pick()
+        Diag.i("lora pick -> ${found?.let { "${it.link} ${it.name} ${it.id}" } ?: "none"} (own=${own() ?: "none"}, seen=${seenRadios.joinToString { it.id }})")
         if (found == null) {
             Diag.i("lora no radio found (own=${own() ?: "none"} auto=${auto()} ${if (own() == null) "wi-fi only" else scanNote}); if the Meshtastic app is connected to the radio, close it: a radio talks to one phone at a time")
             retryAt = System.currentTimeMillis() + RETRY_MS
@@ -165,6 +166,7 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
                 fallback(found, s) ?: throw e
             }
             radio = r
+            Diag.i("lora radio opened ${r.link} ${r.name}, sending handshake")
             s.attach(r)
         } catch (e: IOException) {
             Diag.w("lora connect ${found.link} failed: $e")
@@ -257,6 +259,7 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
     }
 
     private fun ended() {
+        Diag.i("lora ended: state=$state own=${own() ?: "none"} lastError=$lastError, searching again in 15 s")
         link?.close()
         link = null
         radio = null

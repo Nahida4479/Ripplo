@@ -57,9 +57,11 @@ internal class LoraSession(
 
     override fun onFromRadio(message: ByteArray) {
         if (radio == null || ended) return
+        Diag.i("lora rx ${message.size}B from radio")
         val m = try {
             LoraProto.parse(message)
         } catch (e: IllegalArgumentException) {
+            Diag.w("lora rx ${message.size}B could not be parsed: $e")
             return
         }
         when (m) {
@@ -79,7 +81,7 @@ internal class LoraSession(
             }
             is LoraProto.InNode -> if (m.viaMqtt) nodes.remove(m.num) else note(m.num, m.lastHeard * 1000L)
             is LoraProto.InPacket -> packet(m)
-            null -> {}
+            null -> Diag.i("lora rx ${message.size}B ignored (message type not used)")
         }
     }
 
@@ -155,6 +157,7 @@ internal class LoraSession(
     }
 
     override fun onClosed() {
+        Diag.i("lora radio link closed")
         end()
     }
 
@@ -162,7 +165,7 @@ internal class LoraSession(
     fun end() {
         if (ended) return
         ended = true
-        Diag.i("lora session ended (handshake done=$done)")
+        Diag.i("lora session ended (handshake done=$done, own=$own, fixing=$fixing, ready=$done) from ${Thread.currentThread().name}")
         sender.shutdownNow()
         try {
             radio?.close()
