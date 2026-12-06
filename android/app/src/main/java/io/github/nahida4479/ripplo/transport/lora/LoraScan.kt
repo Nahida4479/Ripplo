@@ -30,6 +30,9 @@ internal class LoraScan(private val ctx: Context) {
         private const val WINDOW_MS = 30000L
         private const val MAX_STARTS = 3
         private val scanLock = Any()
+        // Wi-Fi looks may not overlap either: Android resolves one mDNS service at a time, so two looks running
+        // together (the periodic survey and a connection attempt) make each other's resolve fail
+        private val lanLock = Any()
         private val starts = ArrayList<Long>()
 
         private fun awaitSlot() {
@@ -180,13 +183,14 @@ internal class LoraScan(private val ctx: Context) {
 
     // askKnown false while a radio is connected: a radio serves one TCP client at a time, and a second connection
     // from this app could push the first one out
-    fun lan(ms: Long, askKnown: Boolean = true): List<LoraFound> {
+    fun lan(ms: Long, askKnown: Boolean = true): List<LoraFound> = synchronized(lanLock) {
         val net = wifiNet()
         val out = LinkedHashMap<String, LoraFound>()
         if (askKnown) remembered(net)?.let { out[it.id] = it }
-        for (f in mdns(ms)) out.putIfAbsent(f.id, f)
+        for (f in mdns(maxOf(ms, 5000L))) out.putIfAbsent(f.id, f)
         if (out.isEmpty() && askKnown) for (f in probe(net)) out.putIfAbsent(f.id, f)
-        return out.values.toList()
+        Diag.i("lora wi-fi look: ${out.size} radio(s)" + out.values.joinToString("") { " [${it.name} ${it.id}]" })
+        out.values.toList()
     }
 
     private fun probe(net: android.net.Network?): List<LoraFound> {
@@ -208,7 +212,7 @@ internal class LoraScan(private val ctx: Context) {
                 try {
                     val s = net.socketFactory.createSocket()
                     try {
-                        s.connect(InetSocketAddress(host, 4403), 400)
+                        s.connect(InetSocketAddress(host, 4403), 800)
                         hits.add(LoraFound("tcp:$host:4403", host, "tcp"))
                     } finally {
                         s.close()
@@ -218,7 +222,7 @@ internal class LoraScan(private val ctx: Context) {
             }
         }
         pool.shutdown()
-        pool.awaitTermination(14, TimeUnit.SECONDS)
+        pool.awaitTermination(18, TimeUnit.SECONDS)
         pool.shutdownNow()
         Diag.i("lora wifi probe found ${hits.size} radio(s) on the subnet")
         return hits.toList()
@@ -255,19 +259,26 @@ internal class LoraScan(private val ctx: Context) {
                 val left = end - System.currentTimeMillis()
                 if (left <= 0) break
                 val i = queue.poll(minOf(left, 200L), TimeUnit.MILLISECONDS) ?: continue
-                val done = CountDownLatch(1)
-                n.resolveService(i, object : NsdManager.ResolveListener {
-                    override fun onResolveFailed(s: NsdServiceInfo?, e: Int) {
-                        done.countDown()
-                    }
+                for (attempt in 0 until 3) {
+                    val done = CountDownLatch(1)
+                    var busy = false
+                    n.resolveService(i, object : NsdManager.ResolveListener {
+                        override fun onResolveFailed(s: NsdServiceInfo?, e: Int) {
+                            Diag.w("lora mdns resolve failed ${i.serviceName} code $e")
+                            busy = e == NsdManager.FAILURE_ALREADY_ACTIVE
+                            done.countDown()
+                        }
 
-                    override fun onServiceResolved(r: NsdServiceInfo?) {
-                        val h = r?.host
-                        if (r != null && h is Inet4Address) out.add(LoraFound("tcp:" + h.hostAddress + ":" + r.port, r.serviceName, "tcp"))
-                        done.countDown()
-                    }
-                })
-                done.await(3000, TimeUnit.MILLISECONDS)
+                        override fun onServiceResolved(r: NsdServiceInfo?) {
+                            val h = r?.host
+                            if (r != null && h is Inet4Address) out.add(LoraFound("tcp:" + h.hostAddress + ":" + r.port, r.serviceName, "tcp"))
+                            done.countDown()
+                        }
+                    })
+                    done.await(3000, TimeUnit.MILLISECONDS)
+                    if (!busy) break
+                    Thread.sleep(400)
+                }
             }
         } catch (e: Exception) {
             Diag.w("lora lan scan error $e")
