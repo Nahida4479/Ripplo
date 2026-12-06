@@ -15,6 +15,7 @@ internal class LoraSession(
 ) : LoraRadioListener {
     companion object {
         const val PACE_MS = 1500L
+        const val BEAT_MS = 5000L
         const val QUEUE_MAX = 16
         const val HEARD_MS = 2L * 60L * 60L * 1000L
         const val MIN_VALID_MS = 1577836800000L
@@ -36,6 +37,7 @@ internal class LoraSession(
     private val rng = SecureRandom()
     private val reasm = LoraFragments.Reassembler()
     private val sender = Executors.newSingleThreadExecutor { r -> Thread(r, "ripplo-lora-tx").also { it.isDaemon = true } }
+    private val beat = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "ripplo-lora-beat").also { it.isDaemon = true } }
     private val queued = AtomicInteger()
     @Volatile private var radio: LoraRadio? = null
     @Volatile private var myNode = 0L
@@ -74,6 +76,7 @@ internal class LoraSession(
                 done = true
                 Diag.i("lora handshake: complete, ${nodes.size} other nodes in the radio's node list")
                 enforce()
+                beat.scheduleWithFixedDelay({ if (!ended) write(LoraProto.heartbeat(rng.nextInt().toLong())) }, BEAT_MS, BEAT_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
                 onReady()
             }
             is LoraProto.InNode -> if (m.viaMqtt) nodes.remove(m.num) else note(m.num, m.lastHeard * 1000L)
@@ -164,6 +167,7 @@ internal class LoraSession(
         ended = true
         Diag.i("lora session ended (handshake done=$done, own=$own, fixing=$fixing, ready=$done) from ${Thread.currentThread().name}")
         sender.shutdownNow()
+        beat.shutdownNow()
         try {
             radio?.close()
         } catch (ignored: Exception) {
