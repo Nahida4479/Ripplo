@@ -104,7 +104,7 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
             if (!s.ready && System.currentTimeMillis() - sessionAt > HELLO_MS) {
                 Diag.w("lora radio did not finish its handshake")
                 radio?.let { failed[it.id] = System.currentTimeMillis() + FAIL_MS }
-                lastError = "no answer from the radio (handshake timeout)"
+                lastError = "radio_handshake_timeout"
                 s.end()
             }
             return
@@ -139,7 +139,7 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
             Diag.i("lora no radio found (own=${own() ?: "none"} auto=${auto()} ${if (own() == null) "wi-fi only" else scanNote}); if the Meshtastic app is connected to the radio, close it: a radio talks to one phone at a time")
             retryAt = System.currentTimeMillis() + RETRY_MS
             if (own() != null) {
-                lastError = "radio not found nearby"
+                lastError = "radio_not_found"
                 changed()
             } else if (quickTries > 0) {
                 quickTries--
@@ -201,6 +201,16 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
         val tail = prefs.getString("ownName", null)?.takeLast(4)?.lowercase()
         val lan = scan.lan(3000)
         seenRadios = ble + lan
+        // a radio picked from the setup list over Wi-Fi is stored by its tcp id (or just its name), not a ble id
+        lan.firstOrNull { it.id == own }?.let { return it }
+        if (own.startsWith("tcp:")) {
+            val ownHost = own.removePrefix("tcp:").substringBeforeLast(":")
+            lan.firstOrNull { it.id.removePrefix("tcp:").substringBeforeLast(":") == ownHost }?.let { return it }
+            val lastName = prefs.getString("lastTcpName", null)
+            if (prefs.getString("lastTcp", null) == own && lastName != null) {
+                lan.firstOrNull { it.name == lastName }?.let { return it }
+            }
+        }
         return lan.firstOrNull { tail != null && it.name.lowercase().contains(tail) }
     }
 
