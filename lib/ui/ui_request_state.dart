@@ -45,6 +45,7 @@ class UiState extends ChangeNotifier {
   ConfirmRequest? _confirm;
   ShareRequest? _share;
   String _toastText = '';
+  bool _hideTabs = false;
   Timer? _timer;
 
   AddRequest? get add => _add;
@@ -57,6 +58,10 @@ class UiState extends ChangeNotifier {
   set share(ShareRequest? v) => _set(() => _share = v);
   String get toastText => _toastText;
   set toastText(String v) => _set(() => _toastText = v);
+
+  // a dialog drawn by the navigator sits under the tab bar: hide the bar while it is open
+  bool get hideTabs => _hideTabs;
+  set hideTabs(bool v) => _set(() => _hideTabs = v);
 
   bool get hasSheet =>
       _confirm != null || _share != null || _newChat != null || _add != null;

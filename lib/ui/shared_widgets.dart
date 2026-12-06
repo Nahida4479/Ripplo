@@ -427,18 +427,25 @@ class RBtn extends StatelessWidget {
     Widget w = Pressable(
       onTap: onTap,
       radius: kRadiusPill,
-      builder: (context, pressed) => Container(
-        constraints: BoxConstraints(minHeight: sm ? kBtnSmMin : kBtnMin),
-        padding: EdgeInsets.symmetric(horizontal: sm ? kBtnSmPadX : kBtnPadX),
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: bg,
-          borderRadius: BorderRadius.circular(kRadiusPill),
-          border: kind == RBtnKind.danger
-              ? Border.all(color: c.border, width: kBorderWidth)
-              : null,
+      builder: (context, pressed) => AnimatedScale(
+        scale: pressed ? kPressScale : 1,
+        duration: motion(context, kMotion),
+        curve: kMotionCurve,
+        child: AnimatedContainer(
+          duration: motion(context, kMotion),
+          curve: kMotionCurve,
+          constraints: BoxConstraints(minHeight: sm ? kBtnSmMin : kBtnMin),
+          padding: EdgeInsets.symmetric(horizontal: sm ? kBtnSmPadX : kBtnPadX),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: pressed ? Color.lerp(bg, c.text, .08) : bg,
+            borderRadius: BorderRadius.circular(kRadiusPill),
+            border: kind == RBtnKind.danger
+                ? Border.all(color: c.border, width: kBorderWidth)
+                : null,
+          ),
+          child: DefaultTextStyle(style: style, child: content),
         ),
-        child: DefaultTextStyle(style: style, child: content),
       ),
     );
     if (onTap == null) w = Opacity(opacity: kDisabledOpacity, child: w);
@@ -663,6 +670,35 @@ class RRow extends StatelessWidget {
     );
     if (onTap == null) return row;
     return Pressable(onTap: onTap, builder: (_, _) => row);
+  }
+}
+
+/// Leading row icon drawn inside a small rounded frame.
+class RIconFrame extends StatelessWidget {
+  const RIconFrame(this.icon, {super.key, this.color});
+
+  final LucideData icon;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.rc;
+    return Container(
+      width: kIconFrameSize,
+      height: kIconFrameSize,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: c.surface2,
+        border: Border.all(color: c.border, width: kBorderWidth),
+        borderRadius: BorderRadius.circular(kIconFrameRadius),
+      ),
+      child: Lucide(
+        icon,
+        size: kIconFrameGlyph,
+        strokeWidth: kIconStroke,
+        color: color ?? c.text,
+      ),
+    );
   }
 }
 
@@ -1224,26 +1260,33 @@ class RTabBar extends StatelessWidget {
       builder: (context, _) => Stack(
         clipBehavior: Clip.none,
         children: [
-          Container(
+          AnimatedContainer(
+            duration: motion(context, kMotion),
+            curve: kMotionCurve,
             padding: const EdgeInsets.symmetric(
               horizontal: kTabPadX,
               vertical: kTabPadY,
             ),
             decoration: BoxDecoration(
-              color: on ? c.accentSoft : null,
+              color: on ? c.accentSoft : c.accentSoft.withValues(alpha: 0),
               borderRadius: BorderRadius.circular(kRadiusPill),
             ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: gapped([
-                Lucide(
-                  it.icon,
-                  size: kIconSize,
-                  strokeWidth: kIconStroke,
-                  color: fg,
-                ),
-                if (on) Text(it.label, style: rs(context, RipploText.tab, fg)),
-              ], kTabGap),
+            child: AnimatedSize(
+              duration: motion(context, kMotion),
+              curve: kMotionCurve,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: gapped([
+                  Lucide(
+                    it.icon,
+                    size: kIconSize,
+                    strokeWidth: kIconStroke,
+                    color: fg,
+                  ),
+                  if (on)
+                    Text(it.label, style: rs(context, RipploText.tab, fg)),
+                ], kTabGap),
+              ),
             ),
           ),
           if (it.alert)
@@ -1287,58 +1330,66 @@ class RSheet extends StatelessWidget {
     final mq = MediaQuery.of(context);
     final kb = mq.viewInsets.bottom;
     final sab = math.max(0.0, mq.padding.bottom - kb);
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onDismiss,
-          child: const ColoredBox(color: kScrim),
-        ),
-        Padding(
-          padding: EdgeInsets.only(bottom: kb),
-          child: Align(
-            alignment: Alignment.bottomCenter,
-            child: LayoutBuilder(
-              builder: (context, bc) => ConstrainedBox(
-                constraints: BoxConstraints(
-                  minWidth: math.min(kSheetMaxWidth, bc.maxWidth),
-                  maxWidth: math.min(kSheetMaxWidth, bc.maxWidth),
-                  maxHeight: bc.maxHeight * kSheetMaxHeightFraction,
-                ),
-                child: Semantics(
-                  container: true,
-                  scopesRoute: true,
-                  explicitChildNodes: true,
-                  namesRoute: label != null,
-                  label: label,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () {},
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: c.bg,
-                        border: Border.all(
-                          color: c.border,
-                          width: kBorderWidth,
-                        ),
-                        borderRadius: const BorderRadius.vertical(
-                          top: Radius.circular(kRadiusSheet),
-                        ),
-                      ),
-                      child: SingleChildScrollView(
-                        padding: EdgeInsets.fromLTRB(
-                          kSheetPad + kBorderWidth,
-                          kSheetPad + kBorderWidth,
-                          kSheetPad + kBorderWidth,
-                          sab + kSheetPad + kBorderWidth,
-                        ),
-                        child: DefaultTextStyle(
-                          style: rs(context, RipploText.body),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: vstack(children, edges: true),
+    return REnter(
+      builder: (context, v, _) => Stack(
+        fit: StackFit.expand,
+        children: [
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onDismiss,
+            child: Opacity(
+              opacity: v,
+              child: const ColoredBox(color: kScrim),
+            ),
+          ),
+          FractionalTranslation(
+            translation: Offset(0, (1 - v) * kSheetSlide),
+            child: Padding(
+              padding: EdgeInsets.only(bottom: kb),
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                child: LayoutBuilder(
+                  builder: (context, bc) => ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minWidth: math.min(kSheetMaxWidth, bc.maxWidth),
+                      maxWidth: math.min(kSheetMaxWidth, bc.maxWidth),
+                      maxHeight: bc.maxHeight * kSheetMaxHeightFraction,
+                    ),
+                    child: Semantics(
+                      container: true,
+                      scopesRoute: true,
+                      explicitChildNodes: true,
+                      namesRoute: label != null,
+                      label: label,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () {},
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: c.bg,
+                            border: Border.all(
+                              color: c.border,
+                              width: kBorderWidth,
+                            ),
+                            borderRadius: const BorderRadius.vertical(
+                              top: Radius.circular(kRadiusSheet),
+                            ),
+                          ),
+                          child: SingleChildScrollView(
+                            padding: EdgeInsets.fromLTRB(
+                              kSheetPad + kBorderWidth,
+                              kSheetPad + kBorderWidth,
+                              kSheetPad + kBorderWidth,
+                              sab + kSheetPad + kBorderWidth,
+                            ),
+                            child: DefaultTextStyle(
+                              style: rs(context, RipploText.body),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: vstack(children, edges: true),
+                              ),
+                            ),
                           ),
                         ),
                       ),
@@ -1348,10 +1399,26 @@ class RSheet extends StatelessWidget {
               ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
+}
+
+class REnter extends StatelessWidget {
+  const REnter({super.key, required this.builder, this.child});
+
+  final ValueWidgetBuilder<double> builder;
+  final Widget? child;
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+    tween: Tween(begin: 0, end: 1),
+    duration: motion(context, kMotion),
+    curve: kMotionCurve,
+    builder: builder,
+    child: child,
+  );
 }
 
 class RSheetTitle extends StatelessWidget implements Margined {
@@ -1413,30 +1480,40 @@ class RToast extends StatelessWidget {
       bottom: mq.padding.bottom + kToastBottom,
       child: Center(
         heightFactor: 1,
-        child: Semantics(
-          liveRegion: true,
-          container: true,
-          child: Container(
-            constraints: BoxConstraints(
-              maxWidth: math.min(
-                mq.size.width * kToastMaxWidthFraction,
-                kToastMaxWidth,
+        child: REnter(
+          key: ValueKey(text),
+          builder: (context, v, child) => Opacity(
+            opacity: v,
+            child: Transform.translate(
+              offset: Offset(0, (1 - v) * kToastSlide),
+              child: child,
+            ),
+          ),
+          child: Semantics(
+            liveRegion: true,
+            container: true,
+            child: Container(
+              constraints: BoxConstraints(
+                maxWidth: math.min(
+                  mq.size.width * kToastMaxWidthFraction,
+                  kToastMaxWidth,
+                ),
               ),
-            ),
-            padding: const EdgeInsets.symmetric(
-              horizontal: kToastPadX,
-              vertical: kToastPadY,
-            ),
-            decoration: BoxDecoration(
-              color: c.surface2,
-              border: Border.all(color: c.border, width: kBorderWidth),
-              borderRadius: BorderRadius.circular(kRadiusToast),
-              boxShadow: kToastShadow,
-            ),
-            child: Text(
-              text,
-              textAlign: TextAlign.center,
-              style: rs(context, RipploText.toast),
+              padding: const EdgeInsets.symmetric(
+                horizontal: kToastPadX,
+                vertical: kToastPadY,
+              ),
+              decoration: BoxDecoration(
+                color: c.surface2,
+                border: Border.all(color: c.border, width: kBorderWidth),
+                borderRadius: BorderRadius.circular(kRadiusToast),
+                boxShadow: kToastShadow,
+              ),
+              child: Text(
+                text,
+                textAlign: TextAlign.center,
+                style: rs(context, RipploText.toast),
+              ),
             ),
           ),
         ),

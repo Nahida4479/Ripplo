@@ -224,7 +224,7 @@ const double kTabBarBlur = 16;
 
 const double kHdrMin = 52;
 const double kIconBtn = 40;
-const double kBtnMin = 44;
+const double kBtnMin = 48;
 const double kBtnPadX = 18;
 const double kBtnGap = 8;
 const double kBtnSmMin = 32;
@@ -232,15 +232,15 @@ const double kBtnSmPadX = 12;
 const double kCardMarginBottom = 16;
 const double kRowMin = 52;
 const double kRowPadY = 8;
-const double kRowPadX = 14;
+const double kRowPadX = 16;
 const double kRowGap = 12;
-const double kPad = 14;
+const double kPad = 16;
 const double kChipPadX = 8;
 const double kChipPadY = 2;
 const double kChipGap = 4;
 const double kSegPad = 3;
 const double kSegBtnMin = 34;
-const double kSwatchGap = 14;
+const double kSwatchGap = 16;
 const double kSwatchSize = 30;
 const double kSwatchRingInner = 3;
 const double kSwatchRingOuter = 5;
@@ -273,6 +273,9 @@ const double kEmptyPadY = 32;
 const double kEmptyPadX = 16;
 const double kIconSize = 22;
 const double kIconStroke = 1.75;
+const double kIconFrameSize = 36;
+const double kIconFrameRadius = 10;
+const double kIconFrameGlyph = 20;
 
 const double kBorderWidth = 1;
 const double kFocusOutline = 2;
@@ -301,8 +304,14 @@ const List<Color> kRainbow = [
 
 const Duration kSpinDuration = Duration(seconds: 1);
 const Curve kSpinCurve = Curves.linear;
-const Duration kSwitchDuration = Duration(milliseconds: 150);
-const Curve kSwitchCurve = Curves.ease;
+const Duration kMotion = Duration(milliseconds: 250);
+const Curve kMotionCurve = Curves.easeOutCubic;
+const double kMotionSlide = 0.04;
+const double kPressScale = 0.97;
+const double kSheetSlide = 0.12;
+const double kToastSlide = 12;
+const Duration kSwitchDuration = kMotion;
+const Curve kSwitchCurve = kMotionCurve;
 
 Duration motion(BuildContext context, Duration d) =>
     MediaQuery.disableAnimationsOf(context) ? Duration.zero : d;

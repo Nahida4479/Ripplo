@@ -398,6 +398,7 @@ class RipploMeshPlugin :
     fun onHostResume() {
         foreground = true
         if (!::engine.isInitialized) return
+        engine.onForeground()
         Notifier.cancelUpdated(context)
         Ringer.stop()
         Notifier.cancelCall(context)

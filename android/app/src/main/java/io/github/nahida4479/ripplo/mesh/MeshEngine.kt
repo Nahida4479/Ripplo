@@ -286,6 +286,11 @@ internal class MeshEngine private constructor(internal val ctx: Context) : Route
         listener?.onLora()
     }
 
+    // The app came to the foreground: look for a LoRa radio over Wi-Fi.
+    fun onForeground() {
+        lora()?.wake()
+    }
+
     internal fun lora(): LoraTransport? = transports.toList().firstOrNull { it is LoraTransport } as LoraTransport?
 
     private fun emitNeighbor(node: String, up: Boolean, medium: String, kbps: Long) {
