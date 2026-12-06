@@ -192,6 +192,7 @@ mixin _Msgs on _Base {
           final r = await sendDevLog(to, p['text'] as String);
           if (!r.ok) keep.add(p);
         } on RipploError {
+          continue;
         } catch (_) {
           keep.add(p);
         }
