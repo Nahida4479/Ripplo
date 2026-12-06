@@ -176,8 +176,8 @@ internal class LoraScan(private val ctx: Context) {
     fun lan(ms: Long, askKnown: Boolean = true): List<LoraFound> = synchronized(lanLock) {
         val net = wifiNet()
         val out = LinkedHashMap<String, LoraFound>()
-        if (askKnown) remembered(net)?.let { out[it.id] = it }
         for (f in mdns(maxOf(ms, 5000L))) out.putIfAbsent(f.id, f)
+        if (out.isEmpty() && askKnown) remembered(net)?.let { out[it.id] = it }
         if (out.isEmpty() && askKnown) for (f in probe(net)) out.putIfAbsent(f.id, f)
         Diag.i("lora wi-fi look: ${out.size} radio(s)" + out.values.joinToString("") { " [${it.name} ${it.id}]" })
         out.values.toList()

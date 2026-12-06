@@ -19,6 +19,8 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
         const val AUTO_MS = 15L * 60L * 1000L
         const val QUICK_TRIES = 3
         const val QUICK_MS = 20000L
+        const val DROP_MS = 60000L
+        const val DROP_RETRY_MS = 120000L
     }
 
     private val prefs = ctx.getSharedPreferences("ripplo_lora", Context.MODE_PRIVATE)
@@ -251,13 +253,16 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
     }
 
     private fun ended() {
-        Diag.i("lora ended: state=$state own=${own() ?: "none"} lastError=$lastError, searching again in 15 s")
+        val lived = System.currentTimeMillis() - sessionAt
+        val dropped = link != null && lived < DROP_MS
+        val wait = if (dropped) DROP_RETRY_MS else 15000L
+        Diag.i("lora ended: state=$state own=${own() ?: "none"} lastError=$lastError lived=${lived}ms, searching again in ${wait / 1000} s" + if (dropped) " (the radio dropped us quickly, probably another phone took its only TCP slot: not fighting for it)" else "")
         link?.close()
         link = null
         radio = null
         session = null
         sessionOwn = false
-        retryAt = System.currentTimeMillis() + 15000L
+        retryAt = System.currentTimeMillis() + wait
         autoNow = true
         surveyNow = true
         state = if (running && (auto() || own() != null)) "scanning" else "off"
