@@ -59,7 +59,6 @@ class UiState extends ChangeNotifier {
   String get toastText => _toastText;
   set toastText(String v) => _set(() => _toastText = v);
 
-  // a dialog drawn by the navigator sits under the tab bar: hide the bar while it is open
   bool get hideTabs => _hideTabs;
   set hideTabs(bool v) => _set(() => _hideTabs = v);
 

@@ -673,7 +673,6 @@ class RRow extends StatelessWidget {
   }
 }
 
-/// Leading row icon drawn inside a small rounded frame.
 class RIconFrame extends StatelessWidget {
   const RIconFrame(this.icon, {super.key, this.color});
 

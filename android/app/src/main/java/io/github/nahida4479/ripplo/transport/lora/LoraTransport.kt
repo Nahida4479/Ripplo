@@ -16,10 +16,7 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
         const val FAIL_MS = 10L * 60L * 1000L
         const val HELLO_MS = 30000L
         const val SURVEY_MS = 5L * 60L * 1000L
-        // automatic detection only looks over Wi-Fi: a Bluetooth radio usually wants a pairing key nobody can enter
-        // in the background, so Bluetooth is left to the manual setup list
         const val AUTO_MS = 15L * 60L * 1000L
-        // a look that finds nothing is repeated a few times shortly after the app opens: Wi-Fi and mDNS can be slow
         const val QUICK_TRIES = 3
         const val QUICK_MS = 20000L
     }
@@ -70,7 +67,6 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
 
     fun auto(): Boolean = prefs.getBoolean("auto", true)
 
-    // The app was opened (or a radio link dropped): look for a Wi-Fi radio again right away.
     fun wake() {
         autoNow = true
         quickTries = QUICK_TRIES
@@ -115,7 +111,6 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
                 state = "off"
                 return
             }
-            // auto mode: one Wi-Fi look when the app is opened, then one every 15 minutes
             val due = autoNow || System.currentTimeMillis() - autoAt >= AUTO_MS
             if (!due) return
             autoNow = false
@@ -181,7 +176,6 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
         val own = own()
         if (own == null) {
             if (!auto()) return null
-            // automatic detection is Wi-Fi only; Bluetooth radios are picked by hand from the setup list
             val now = System.currentTimeMillis()
             val wifi = scan.lan(3000)
             failed.entries.removeIf { it.value < now }
@@ -191,7 +185,6 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
             if (hit != null) Diag.i("lora radio found over wi-fi: ${hit.name} ${hit.id}")
             return hit
         }
-        // a survey that has just finished already holds a fresh scan, and scans may not overlap
         val ble = if (System.currentTimeMillis() - surveyBleAt < 20000L) surveyBle else scan.ble(6000)
         noteScan()
         val now = System.currentTimeMillis()
@@ -203,7 +196,6 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
         val tail = prefs.getString("ownName", null)?.takeLast(4)?.lowercase()
         val lan = scan.lan(3000)
         seenRadios = ble + lan
-        // a radio picked from the setup list over Wi-Fi is stored by its tcp id (or just its name), not a ble id
         lan.firstOrNull { it.id == own }?.let { return it }
         if (own.startsWith("tcp:")) {
             val ownHost = own.removePrefix("tcp:").substringBeforeLast(":")
@@ -298,7 +290,6 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
         if (on) autoNow = true
     }
 
-    // withBle: the manual setup list looks over Wi-Fi and Bluetooth; the periodic survey stays on Wi-Fi
     private fun survey(withBle: Boolean): List<LoraFound> {
         val ble = if (withBle) scan.ble(6000) else emptyList()
         if (withBle) noteScan()
@@ -327,8 +318,6 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
         return out
     }
 
-    // Connected: this radio plus every other mesh node it can hear (a packet can travel to all of them, however far
-    // away). Not connected: the radios a scan can see, which are the ones that could be connected to.
     private fun nearbyCount(): Int {
         val s = session
         if (radio != null && state == "connected" && s != null && s.ready) return 1 + s.heard(System.currentTimeMillis())

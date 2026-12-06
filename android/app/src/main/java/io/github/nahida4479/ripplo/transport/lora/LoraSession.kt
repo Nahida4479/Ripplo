@@ -20,13 +20,10 @@ internal class LoraSession(
         const val MIN_VALID_MS = 1577836800000L
     }
 
-    // Mesh nodes the radio knows about (its node database plus every node heard while connected), by node number,
-    // with the time they were last heard in ms; 0 or a pre-2020 value means the radio has no clock to say.
     private val nodes = java.util.concurrent.ConcurrentHashMap<Long, Long>()
     @Volatile var nodesAt = 0L
         private set
 
-    // radios other than the connected one that a packet can reach: heard in the last 2 hours, or of unknown age
     fun heard(now: Long): Int = nodes.values.count { it < MIN_VALID_MS || it > now || now - it <= HEARD_MS }
 
     private fun note(num: Long, ms: Long) {

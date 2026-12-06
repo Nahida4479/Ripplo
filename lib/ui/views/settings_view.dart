@@ -1430,7 +1430,6 @@ class _SettingsViewState extends State<SettingsView> {
             _acts([
               _sm(t('refresh'), _loadDev, ghost: true),
               _sm(t('copyLog'), () async {
-                // the shown log is a snapshot from when the page opened: reload it so the copy holds everything up to now
                 await _loadDev();
                 _copy(_devLog);
               }, ghost: true),
@@ -1554,7 +1553,6 @@ class _SettingsViewState extends State<SettingsView> {
   );
 }
 
-// Native code reports known failures as codes; show them in the app language.
 String _loraErr(String e) {
   const known = {'radio_not_found', 'radio_handshake_timeout'};
   return known.contains(e) ? t('loraErr_$e') : e;

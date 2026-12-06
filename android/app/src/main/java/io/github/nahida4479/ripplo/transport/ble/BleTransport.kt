@@ -275,8 +275,6 @@ internal class BleTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, e
         try { startScan() } catch (e: Exception) { Diag.w("ble re-scan failed $e") }
     }
 
-    // Restarts are coalesced and rate limited: Android refuses a scan that is already registered
-    // (errorCode 1) and throttles more than 5 scan starts per 30 s (errorCode 2 / 6).
     private fun restartScan(delayMs: Long = 0L) {
         if (!running || adapter == null) return
         if (restartPending) return
@@ -333,8 +331,6 @@ internal class BleTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, e
         val mode = if (boost) ScanSettings.SCAN_MODE_LOW_LATENCY else ScanSettings.SCAN_MODE_BALANCED
         val coded = Build.VERSION.SDK_INT >= 26 && codedOn()
         val b = ScanSettings.Builder().setScanMode(mode)
-        // one scanner for 1M + coded splits the radio's listening time between the two PHYs, which starves
-        // coded exactly at the edge of its range; coded gets a scanner of its own instead
         if (coded && !separateCoded) b.setLegacy(false).setPhy(ScanSettings.PHY_LE_ALL_SUPPORTED)
         try {
             sc.startScan(listOf(f), b.build(), scanCb)
@@ -377,10 +373,8 @@ internal class BleTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, e
         override fun onScanFailed(errorCode: Int) {
             Diag.w("ble scan failed $errorCode dedicated=$dedicated")
             Diag.stage("ble", "", "failed", "scan errorCode=$errorCode")
-            // 1 = already started: the scan is still running, restarting would only repeat the error
             if (errorCode == SCAN_FAILED_ALREADY_STARTED) return
             if (dedicated && separateCoded) separateCoded = false
-            // 2 / 5 / 6 = registration failed, unsupported or out of resources: back off, then retry
             restartScan(8000)
         }
 
