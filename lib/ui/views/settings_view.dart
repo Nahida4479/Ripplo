@@ -1429,7 +1429,11 @@ class _SettingsViewState extends State<SettingsView> {
           children: [
             _acts([
               _sm(t('refresh'), _loadDev, ghost: true),
-              _sm(t('copyLog'), () => _copy(_devLog), ghost: true),
+              _sm(t('copyLog'), () async {
+                // the shown log is a snapshot from when the page opened: reload it so the copy holds everything up to now
+                await _loadDev();
+                _copy(_devLog);
+              }, ghost: true),
               _sm(t('clearLog'), _clearDev, ghost: true),
             ]),
           ],
