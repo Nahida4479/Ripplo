@@ -290,7 +290,7 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
         val ble = if (withBle) scan.ble(6000) else emptyList()
         if (withBle) noteScan()
         val all = LinkedHashMap<String, LoraFound>()
-        for (f in ble + scan.lan(3000)) all.putIfAbsent(f.id, f)
+        for (f in ble + scan.lan(3000, session == null)) all.putIfAbsent(f.id, f)
         val list = all.values.toList()
         if (withBle) {
             surveyBle = ble

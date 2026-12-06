@@ -178,12 +178,14 @@ internal class LoraScan(private val ctx: Context) {
         }
     }
 
-    fun lan(ms: Long): List<LoraFound> {
+    // askKnown false while a radio is connected: a radio serves one TCP client at a time, and a second connection
+    // from this app could push the first one out
+    fun lan(ms: Long, askKnown: Boolean = true): List<LoraFound> {
         val net = wifiNet()
         val out = LinkedHashMap<String, LoraFound>()
-        remembered(net)?.let { out[it.id] = it }
+        if (askKnown) remembered(net)?.let { out[it.id] = it }
         for (f in mdns(ms)) out.putIfAbsent(f.id, f)
-        if (out.isEmpty()) for (f in probe(net)) out.putIfAbsent(f.id, f)
+        if (out.isEmpty() && askKnown) for (f in probe(net)) out.putIfAbsent(f.id, f)
         return out.values.toList()
     }
 
