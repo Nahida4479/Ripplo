@@ -775,7 +775,14 @@ class _SettingsViewState extends State<SettingsView> {
     );
   }
 
-  void _loraSheet(String title, String text, {Widget? body}) => unawaited(
+  void _loraSheet(String title, String text, {Widget? body}) {
+    ui.hideTabs = true;
+    unawaited(
+      _loraDialog(title, text, body).whenComplete(() => ui.hideTabs = false),
+    );
+  }
+
+  Future<void> _loraDialog(String title, String text, Widget? body) =>
     showGeneralDialog<void>(
       context: context,
       barrierDismissible: false,
@@ -799,8 +806,7 @@ class _SettingsViewState extends State<SettingsView> {
           ),
         ],
       ),
-    ),
-  );
+    );
 
   void _loraSetup() => _loraSheet(
     t('loraSetup'),

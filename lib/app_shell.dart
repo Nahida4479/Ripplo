@@ -384,7 +384,7 @@ class _ShellState extends State<_Shell> {
       fit: StackFit.expand,
       children: [
         widget.navigator ?? const SizedBox.shrink(),
-        if (!_router.full) _tabs(),
+        if (!_router.full && !ui.hideTabs) _tabs(),
         AddContactSheet(state: _state, onOpenContact: _router.contact),
         NewChatSheet(state: _state, onOpenChat: _router.chat),
         if (!_a.lock.locked)
