@@ -87,8 +87,8 @@ internal class LoraSession(
 
     private fun enforce() {
         val l = lora ?: return
-        if (!own || myNode == 0L || LoraProto.hopLimit(l) == LoraProto.HOP_LIMIT) return
-        Diag.i("lora radio hop limit ${LoraProto.hopLimit(l)}, asking for admin session")
+        if (!own || myNode == 0L || LoraProto.rangeMaxed(l)) return
+        Diag.i("lora radio hop limit ${LoraProto.hopLimit(l)} is not at the maximum range settings, asking for admin session")
         fixing = true
         write(LoraProto.adminGetLora(myNode, rng.nextInt().toLong() and 0xFFFFFFFFL))
     }
@@ -113,7 +113,7 @@ internal class LoraSession(
                 } ?: return
                 val l = lora ?: return
                 fixing = false
-                Diag.i("lora writing hop limit ${LoraProto.HOP_LIMIT} to own radio")
+                Diag.i("lora writing maximum range settings (hop limit ${LoraProto.HOP_LIMIT}, tx on, rx boosted gain) to own radio")
                 write(LoraProto.adminSetLora(myNode, rng.nextInt().toLong() and 0xFFFFFFFFL, LoraProto.withHopLimit(l), key))
             }
         }

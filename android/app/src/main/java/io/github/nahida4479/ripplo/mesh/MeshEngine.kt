@@ -281,6 +281,16 @@ internal class MeshEngine private constructor(internal val ctx: Context) : Route
         emitNeighbor(node, true, best.medium, best.kbps)
     }
 
+    internal fun announceRadio(hash: Int) {
+        val b = byteArrayOf(0xFE.toByte(), 3, (hash ushr 24).toByte(), (hash ushr 16).toByte(), (hash ushr 8).toByte(), hash.toByte())
+        for (n in neighbors()) {
+            try {
+                sendApp(n, b)
+            } catch (ignored: RuntimeException) {
+            }
+        }
+    }
+
     internal fun loraChanged() {
         listener?.onLora()
     }
@@ -334,6 +344,12 @@ internal class MeshEngine private constructor(internal val ctx: Context) : Route
                 val from = link.node ?: return
                 if (p.type == Packet.APP && p.payload.size == 2 && p.payload[0] == 0xFE.toByte()) {
                     for (t in transports.toList()) t.onPeerRequest(p.payload[1].toInt())
+                    return
+                }
+                if (p.type == Packet.APP && p.payload.size == 6 && p.payload[0] == 0xFE.toByte() && p.payload[1] == 3.toByte()) {
+                    var h = 0
+                    for (i in 2 until 6) h = (h shl 8) or (p.payload[i].toInt() and 255)
+                    lora()?.peerRadio(from, h)
                     return
                 }
                 if (p.type == Packet.DATA || p.type == Packet.ACK) touchWake()

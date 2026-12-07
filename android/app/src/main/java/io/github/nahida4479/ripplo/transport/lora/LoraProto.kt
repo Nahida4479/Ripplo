@@ -9,6 +9,8 @@ internal object LoraProto {
     const val BROADCAST = 0xFFFFFFFFL
     private const val LORA_FIELD = 6
     private const val HOP_FIELD = 8
+    private const val TX_ENABLED_FIELD = 9
+    private const val RX_BOOST_FIELD = 13
     private const val ADMIN_GET_CONFIG = 5
     private const val ADMIN_SET_CONFIG = 34
     private const val ADMIN_PASSKEY = 101
@@ -167,9 +169,17 @@ internal object LoraProto {
 
     fun withHopLimit(lora: ByteArray): ByteArray {
         val w = Writer()
-        for (f in fields(lora)) if (f.num != HOP_FIELD) w.raw(f)
+        for (f in fields(lora)) if (f.num != HOP_FIELD && f.num != TX_ENABLED_FIELD && f.num != RX_BOOST_FIELD) w.raw(f)
         w.v(HOP_FIELD, HOP_LIMIT)
+        w.v(TX_ENABLED_FIELD, 1)
+        w.v(RX_BOOST_FIELD, 1)
         return w.out()
+    }
+
+    fun rangeMaxed(lora: ByteArray): Boolean {
+        val f = fields(lora)
+        fun on(n: Int) = f.firstOrNull { it.num == n && it.wire == 0 }?.value == 1L
+        return hopLimit(lora) == HOP_LIMIT && on(TX_ENABLED_FIELD) && on(RX_BOOST_FIELD)
     }
 
     fun passkey(admin: ByteArray): ByteArray? = fields(admin).firstOrNull { it.num == ADMIN_PASSKEY && it.wire == 2 }?.bytes

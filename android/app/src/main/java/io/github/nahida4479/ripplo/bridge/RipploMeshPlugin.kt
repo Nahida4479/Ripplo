@@ -505,7 +505,7 @@ class RipploMeshPlugin :
     }
 
     private fun loraStatus(call: Call) {
-        call.resolve(engine.lora()?.status() ?: JSONObject().put("state", "off").put("auto", false).put("own", false).put("hopLimit", 5))
+        call.resolve(engine.lora()?.status() ?: JSONObject().put("state", "off").put("auto", false).put("own", false).put("hopLimit", 7))
     }
 
     private fun loraInfo(call: Call) {

@@ -88,11 +88,13 @@ class LoraTest {
     }
 
     @Test
-    fun hopLimitIsForcedToFive() {
+    fun rangeSettingsAreForcedToTheMaximum() {
         val lora = byteArrayOf(0x38, 0x07, 0x40, 0x03, 0x08, 0x01)
         assertEquals(3L, LoraProto.hopLimit(lora))
         val fixed = LoraProto.withHopLimit(lora)
         assertEquals(5L, LoraProto.hopLimit(fixed))
+        assertEquals(true, LoraProto.rangeMaxed(fixed))
+        assertEquals(false, LoraProto.rangeMaxed(lora))
         val f = LoraProto.fields(fixed)
         assertEquals(1L, f.first { it.num == 1 }.value)
         assertEquals(7L, f.first { it.num == 7 }.value)
