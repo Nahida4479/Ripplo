@@ -5,7 +5,7 @@ import java.io.ByteArrayOutputStream
 internal object LoraProto {
     const val PORT_APP = 256
     const val PORT_ADMIN = 6
-    const val HOP_LIMIT = 7L
+    const val HOP_LIMIT = 5L
     const val BROADCAST = 0xFFFFFFFFL
     private const val LORA_FIELD = 6
     private const val HOP_FIELD = 8

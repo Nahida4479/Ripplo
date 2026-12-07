@@ -501,7 +501,7 @@ class RipploMeshPlugin :
     }
 
     override fun onLora() {
-        emit("lora", engine.lora()?.status() ?: JSONObject().put("state", "off").put("auto", false).put("own", false).put("hopLimit", 7))
+        emit("lora", engine.lora()?.status() ?: JSONObject().put("state", "off").put("auto", false).put("own", false).put("hopLimit", 5))
     }
 
     private fun loraStatus(call: Call) {

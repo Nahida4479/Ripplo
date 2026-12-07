@@ -16,7 +16,9 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
         const val FAIL_MS = 10L * 60L * 1000L
         const val HELLO_MS = 30000L
         const val SURVEY_MS = 5L * 60L * 1000L
-        const val AUTO_MS = 15L * 60L * 1000L
+        const val AUTO_MS = 5L * 60L * 1000L
+        const val PEER_TTL_MS = 3L * 60L * 1000L
+        const val ANNOUNCE_MS = 60000L
         const val QUICK_TRIES = 3
         const val QUICK_MS = 20000L
         const val DROP_MS = 60000L
@@ -47,6 +49,9 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
     @Volatile private var quickTries = 0
     @Volatile private var surveying = false
     @Volatile private var surveyNow = false
+    private val peers = ConcurrentHashMap<String, Pair<Int, Long>>()
+    @Volatile private var announcedAt = 0L
+    @Volatile private var skippedBusy = false
     private val tx = AtomicLong()
     private val rx = AtomicLong()
 
@@ -68,6 +73,24 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
     }
 
     fun auto(): Boolean = prefs.getBoolean("auto", true)
+
+    private fun hashOf(id: String): Int = id.hashCode().let { if (it == 0) 1 else it }
+
+    fun peerRadio(node: String, hash: Int) {
+        if (hash == 0) peers.remove(node) else peers[node] = Pair(hash, System.currentTimeMillis())
+    }
+
+    private fun busyElsewhere(id: String): Boolean {
+        val now = System.currentTimeMillis()
+        peers.entries.removeIf { now - it.value.second > PEER_TTL_MS }
+        val h = hashOf(id)
+        return peers.values.any { it.first == h }
+    }
+
+    private fun announce(hash: Int) {
+        announcedAt = System.currentTimeMillis()
+        engine.announceRadio(hash)
+    }
 
     fun wake() {
         autoNow = true
@@ -98,6 +121,8 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
             }, "ripplo-lora-survey").also { it.isDaemon = true }.start()
         }
         val s = session
+        val r = radio
+        if (r != null && s != null && s.ready && System.currentTimeMillis() - announcedAt >= ANNOUNCE_MS) announce(hashOf(r.id))
         if (s != null) {
             if (!s.ready && System.currentTimeMillis() - sessionAt > HELLO_MS) {
                 Diag.w("lora radio did not finish its handshake")
@@ -130,6 +155,7 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
 
     private fun attempt() {
         state = "scanning"
+        skippedBusy = false
         changed()
         val found = pick()
         Diag.i("lora pick -> ${found?.let { "${it.link} ${it.name} ${it.id}" } ?: "none"} (own=${own() ?: "none"}, seen=${seenRadios.joinToString { it.id }})")
@@ -139,6 +165,9 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
             if (own() != null) {
                 lastError = "radio_not_found"
                 changed()
+            } else if (skippedBusy) {
+                quickTries = 0
+                retryAt = 0L
             } else if (quickTries > 0) {
                 quickTries--
                 retryAt = System.currentTimeMillis() + QUICK_MS
@@ -184,6 +213,11 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
             seenRadios = wifi
             scannedAt = now
             val hit = wifi.firstOrNull { !failed.containsKey(it.id) }
+            if (hit != null && busyElsewhere(hit.id)) {
+                Diag.i("lora radio ${hit.name} ${hit.id} is already used by another Ripplo phone, not connecting; checking again in ${AUTO_MS / 60000} min")
+                skippedBusy = true
+                return null
+            }
             if (hit != null) Diag.i("lora radio found over wi-fi: ${hit.name} ${hit.id}")
             return hit
         }
@@ -246,6 +280,7 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
         link = l
         if (r.link == "tcp") prefs.edit().putString("lastTcp", r.id).putString("lastTcpName", r.name).apply()
         state = "connected"
+        announce(hashOf(r.id))
         Diag.stage("lora", "", "linked", "radio ${r.name} ready over ${r.link}")
         surveyNow = true
         engine.addLink(l)
@@ -253,6 +288,7 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
     }
 
     private fun ended() {
+        if (link != null) announce(0)
         val lived = System.currentTimeMillis() - sessionAt
         val dropped = link != null && lived < DROP_MS
         val wait = if (dropped) DROP_RETRY_MS else 15000L

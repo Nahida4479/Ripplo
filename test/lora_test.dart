@@ -165,7 +165,7 @@ void main() {
     var s = await m.loraStatus();
     expect(s.state, 'connected');
     expect(s.own, isTrue);
-    expect(s.hopLimit, 7);
+    expect(s.hopLimit, 5);
     await m.loraAuto(false);
     s = await m.loraStatus();
     expect(s.auto, isFalse);
