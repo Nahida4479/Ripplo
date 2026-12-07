@@ -882,6 +882,21 @@ class _SettingsViewState extends State<SettingsView> {
               Expanded(child: _hint(t('loraFailed', {'err': _loraErr(l.error)}), dy: -1)),
             ],
           ),
+        _loraAutoRow(l, (v) {
+          setState(
+            () => _lora = bridge.LoraStatus(
+              state: l.state,
+              radioName: l.radioName,
+              link: l.link,
+              own: l.own,
+              auto: v,
+              hopLimit: l.hopLimit,
+              nearby: l.nearby,
+              surveyAt: l.surveyAt,
+            ),
+          );
+          unawaited(_mesh.loraAuto(v));
+        }),
         if (l.radioName == null || l.state == 'off') ...[
           _hintRow(t('loraIntro')),
           RRow(
@@ -903,21 +918,6 @@ class _SettingsViewState extends State<SettingsView> {
               _oneLine(context, '${t('loraHopLimit')}: ${l.hopLimit}'),
             ],
           ),
-          _loraAutoRow(l, (v) {
-            setState(
-              () => _lora = bridge.LoraStatus(
-                state: l.state,
-                radioName: l.radioName,
-                link: l.link,
-                own: l.own,
-                auto: v,
-                hopLimit: l.hopLimit,
-                nearby: l.nearby,
-                surveyAt: l.surveyAt,
-              ),
-            );
-            unawaited(_mesh.loraAuto(v));
-          }),
           RRow(
             children: [
               RIconFrame(LucideIcons.cloudOff),
