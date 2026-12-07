@@ -187,7 +187,7 @@ class _SettingsViewState extends State<SettingsView> {
         if (n.state == 'connected' && was.state != 'connected') {
           toast(t('loraConnected'));
         } else if (n.error.isNotEmpty && n.error != was.error) {
-          toast(t('loraFailed', {'err': n.error}));
+          toast(t('loraFailed', {'err': _loraErr(n.error)}));
         }
       });
       unawaited(
@@ -879,7 +879,7 @@ class _SettingsViewState extends State<SettingsView> {
           RRow(
             children: [
               RIconFrame(LucideIcons.triangleAlert),
-              Expanded(child: _hint(t('loraFailed', {'err': l.error}), dy: -1)),
+              Expanded(child: _hint(t('loraFailed', {'err': _loraErr(l.error)}), dy: -1)),
             ],
           ),
         if (l.radioName == null || l.state == 'off') ...[
@@ -1429,7 +1429,10 @@ class _SettingsViewState extends State<SettingsView> {
           children: [
             _acts([
               _sm(t('refresh'), _loadDev, ghost: true),
-              _sm(t('copyLog'), () => _copy(_devLog), ghost: true),
+              _sm(t('copyLog'), () async {
+                await _loadDev();
+                _copy(_devLog);
+              }, ghost: true),
               _sm(t('clearLog'), _clearDev, ghost: true),
             ]),
           ],
@@ -1548,6 +1551,11 @@ class _SettingsViewState extends State<SettingsView> {
       return RPage(controller: widget.controller, children: kids);
     },
   );
+}
+
+String _loraErr(String e) {
+  const known = {'radio_not_found', 'radio_handshake_timeout'};
+  return known.contains(e) ? t('loraErr_$e') : e;
 }
 
 class _Tap extends StatelessWidget implements Margined {

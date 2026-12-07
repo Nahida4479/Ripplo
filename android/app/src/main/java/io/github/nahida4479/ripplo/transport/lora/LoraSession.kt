@@ -15,18 +15,16 @@ internal class LoraSession(
 ) : LoraRadioListener {
     companion object {
         const val PACE_MS = 1500L
+        const val BEAT_MS = 5000L
         const val QUEUE_MAX = 16
         const val HEARD_MS = 2L * 60L * 60L * 1000L
         const val MIN_VALID_MS = 1577836800000L
     }
 
-    // Mesh nodes the radio knows about (its node database plus every node heard while connected), by node number,
-    // with the time they were last heard in ms; 0 or a pre-2020 value means the radio has no clock to say.
     private val nodes = java.util.concurrent.ConcurrentHashMap<Long, Long>()
     @Volatile var nodesAt = 0L
         private set
 
-    // radios other than the connected one that a packet can reach: heard in the last 2 hours, or of unknown age
     fun heard(now: Long): Int = nodes.values.count { it < MIN_VALID_MS || it > now || now - it <= HEARD_MS }
 
     private fun note(num: Long, ms: Long) {
@@ -39,6 +37,7 @@ internal class LoraSession(
     private val rng = SecureRandom()
     private val reasm = LoraFragments.Reassembler()
     private val sender = Executors.newSingleThreadExecutor { r -> Thread(r, "ripplo-lora-tx").also { it.isDaemon = true } }
+    private val beat = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "ripplo-lora-beat").also { it.isDaemon = true } }
     private val queued = AtomicInteger()
     @Volatile private var radio: LoraRadio? = null
     @Volatile private var myNode = 0L
@@ -57,9 +56,11 @@ internal class LoraSession(
 
     override fun onFromRadio(message: ByteArray) {
         if (radio == null || ended) return
+        Diag.i("lora rx ${message.size}B from radio")
         val m = try {
             LoraProto.parse(message)
         } catch (e: IllegalArgumentException) {
+            Diag.w("lora rx ${message.size}B could not be parsed: $e")
             return
         }
         when (m) {
@@ -75,11 +76,12 @@ internal class LoraSession(
                 done = true
                 Diag.i("lora handshake: complete, ${nodes.size} other nodes in the radio's node list")
                 enforce()
+                beat.scheduleWithFixedDelay({ if (!ended) write(LoraProto.heartbeat(rng.nextInt().toLong())) }, BEAT_MS, BEAT_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
                 onReady()
             }
             is LoraProto.InNode -> if (m.viaMqtt) nodes.remove(m.num) else note(m.num, m.lastHeard * 1000L)
             is LoraProto.InPacket -> packet(m)
-            null -> {}
+            null -> Diag.i("lora rx ${message.size}B ignored (message type not used)")
         }
     }
 
@@ -155,6 +157,7 @@ internal class LoraSession(
     }
 
     override fun onClosed() {
+        Diag.i("lora radio link closed")
         end()
     }
 
@@ -162,8 +165,9 @@ internal class LoraSession(
     fun end() {
         if (ended) return
         ended = true
-        Diag.i("lora session ended (handshake done=$done)")
+        Diag.i("lora session ended (handshake done=$done, own=$own, fixing=$fixing, ready=$done) from ${Thread.currentThread().name}")
         sender.shutdownNow()
+        beat.shutdownNow()
         try {
             radio?.close()
         } catch (ignored: Exception) {

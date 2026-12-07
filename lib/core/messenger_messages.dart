@@ -192,7 +192,7 @@ mixin _Msgs on _Base {
           final r = await sendDevLog(to, p['text'] as String);
           if (!r.ok) keep.add(p);
         } on RipploError {
-          // too big or contact gone: retrying cannot help
+          continue;
         } catch (_) {
           keep.add(p);
         }

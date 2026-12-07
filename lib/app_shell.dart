@@ -163,8 +163,6 @@ class _RipploDelegate extends RouterDelegate<Object>
   }
 }
 
-// Every tab slides in and out with the same transition, whichever way it is
-// reached. Only the home tab, which is there from launch, appears instantly.
 class _TabPage extends Page<void> {
   const _TabPage({
     super.key,
@@ -210,8 +208,6 @@ class _TabRoute extends MaterialPageRoute<void> {
   );
 }
 
-// A horizontal swipe on a tab moves along the row: left goes to the next tab,
-// right goes back to the previous one.
 class _TabSwipe extends StatelessWidget {
   const _TabSwipe({
     required this.router,

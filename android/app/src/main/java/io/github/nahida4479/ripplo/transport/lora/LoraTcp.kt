@@ -31,6 +31,7 @@ internal object LoraTcp {
             Diag.w("lora tcp connect failed $host:$port $e")
             throw if (e is IOException) e else IOException(e)
         }
+        Diag.i("lora tcp connected $host:$port")
         return Conn(s, host, port, listener)
     }
 
@@ -58,9 +59,15 @@ internal object LoraTcp {
             try {
                 val inp = DataInputStream(BufferedInputStream(s.getInputStream()))
                 var prev = -1
+                var frames = 0
+                var bytes = 0L
+                val t0 = System.currentTimeMillis()
                 while (true) {
                     val b = inp.read()
-                    if (b < 0) break
+                    if (b < 0) {
+                        Diag.w("lora tcp closed by the radio (EOF) after ${System.currentTimeMillis() - t0} ms, $frames frames, $bytes bytes")
+                        break
+                    }
                     if (prev == START1 && b == START2) {
                         val h = inp.read()
                         val l = inp.read()
@@ -70,24 +77,28 @@ internal object LoraTcp {
                         if (n == 0 || n > MAX) continue
                         val buf = ByteArray(n)
                         inp.readFully(buf)
+                        frames++
+                        bytes += n
                         listener.onFromRadio(buf)
                     } else {
                         prev = b
                     }
                 }
             } catch (e: Exception) {
-                Diag.w("lora tcp read ended $e")
+                Diag.w("lora tcp read ended after exception $e")
             }
             if (closed.compareAndSet(false, true)) {
                 try {
                     s.close()
                 } catch (ignored: Exception) {
                 }
+                Diag.i("lora tcp reader finished, closing session")
                 listener.onClosed()
             }
         }
 
         override fun write(message: ByteArray) {
+            Diag.i("lora tcp tx ${message.size}B")
             if (message.size > MAX) throw IOException("message too long")
             val f = ByteArray(message.size + 4)
             f[0] = START1.toByte()

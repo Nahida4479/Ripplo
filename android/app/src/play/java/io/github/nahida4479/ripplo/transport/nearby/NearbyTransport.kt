@@ -48,8 +48,6 @@ internal class NearbyTransport(ctx: Context, engine: MeshEngine) : Transport(ctx
 
     override fun name(): String = MEDIUM
 
-    // Nearby Connections silently switches Bluetooth and Wi-Fi on when it starts advertising or discovering.
-    // Ripplo must never change the user's radio state, so Nearby only runs while both are already on.
     private fun radiosOn(): Boolean {
         val bt = (ctx.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager?)?.adapter?.isEnabled == true
         val wifi = (ctx.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager?)?.isWifiEnabled == true
@@ -60,7 +58,6 @@ internal class NearbyTransport(ctx: Context, engine: MeshEngine) : Transport(ctx
         if (GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(ctx) != ConnectionResult.SUCCESS) {
             throw UnsupportedOperationException("no play services")
         }
-        // not "unsupported": Transport.tick() retries start() once the user turns the radios on
         if (!radiosOn()) throw IllegalStateException("bluetooth or wi-fi is off")
         val c = Nearby.getConnectionsClient(ctx)
         client = c
@@ -158,7 +155,6 @@ internal class NearbyTransport(ctx: Context, engine: MeshEngine) : Transport(ctx
         engine.closeLinks(node, MEDIUM)
         val inFlight = requested[found.key]
         if (inFlight != null && System.currentTimeMillis() - inFlight < 25000) {
-            // a request is already being set up (Nearby takes several seconds); a second one would collide with it
             Diag.stage(MEDIUM, node, "connecting", "connection request already in progress, waiting for it")
             return true
         }

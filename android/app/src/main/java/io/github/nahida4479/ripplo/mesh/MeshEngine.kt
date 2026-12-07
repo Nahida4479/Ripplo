@@ -176,7 +176,6 @@ internal class MeshEngine private constructor(internal val ctx: Context) : Route
         }
         for (l in all) {
             if (now - l.lastRx > QUIET_NANOS) {
-                // BLE peers with the screen off answer slowly (radio duty-cycling): allow more missed checks
                 if (++l.strikes >= (if (l.medium == "ble" || l.medium == "l2cap") 6 else 2)) {
                     val node = l.node
                     Diag.i("quiet close " + l.medium + " node=" + (node?.substring(0, 8) ?: "none"))
@@ -286,7 +285,6 @@ internal class MeshEngine private constructor(internal val ctx: Context) : Route
         listener?.onLora()
     }
 
-    // The app came to the foreground: look for a LoRa radio over Wi-Fi.
     fun onForeground() {
         lora()?.wake()
     }
@@ -634,7 +632,6 @@ internal class MeshEngine private constructor(internal val ctx: Context) : Route
         }
         Diag.stage("force", node, "attempt", "$spec: up to ${FORCE_FIND_MS / 1000} s to find the peer, then ${FORCE_MS / 1000} s to connect; links before: $before; dropping them")
         if (p[0] == "wifi-direct") {
-            // the other phone must run Wi-Fi Direct discovery at the same time, and it can only be told over the links we are about to drop
             val asked = askPeerWifiDirect(node)
             Diag.stage("wifi-direct", node, "scanning", if (asked) "asked the other phone to start Wi-Fi Direct discovery" else "could not ask the other phone to start Wi-Fi Direct discovery (no link)")
             try { Thread.sleep(700) } catch (ignored: InterruptedException) {}

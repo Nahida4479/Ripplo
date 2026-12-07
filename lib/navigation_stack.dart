@@ -22,8 +22,6 @@ class RipploRouter extends ChangeNotifier {
   static const order = ['/', '/people', '/settings'];
   static const tabs = {'/', '/people', '/settings'};
 
-  // Tabs form a fixed row, so the stack holds every tab up to the open one:
-  // back from Settings goes to People, then Chats, and only then leaves.
   void push(String to) {
     if (to == location) return;
     final i = order.indexOf(to);

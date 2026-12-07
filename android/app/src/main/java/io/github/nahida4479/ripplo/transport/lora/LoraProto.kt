@@ -138,6 +138,14 @@ internal object LoraProto {
         return w.out()
     }
 
+    fun heartbeat(nonce: Long): ByteArray {
+        val h = Writer()
+        h.v(1, nonce and 0xFFFFFFFFL)
+        val t = Writer()
+        t.b(7, h.out())
+        return t.out()
+    }
+
     fun appPacket(payload: ByteArray, id: Long): ByteArray = toRadio(BROADCAST, id, data(PORT_APP, payload, false))
 
     fun adminGetLora(node: Long, id: Long): ByteArray {
