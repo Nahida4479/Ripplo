@@ -45,6 +45,9 @@ internal class MeshEngine private constructor(internal val ctx: Context) : Route
     private val wifiLock: WifiManager.WifiLock
     private val multicastLock: WifiManager.MulticastLock
     private var tickCount = 0
+    private var lonelySince = 0L
+    private var lastForegroundScan = 0L
+    internal val power = PowerPolicy(ctx) { applyPower() }
     private val lock = Any()
     private val byNode = HashMap<String, MutableList<Link>>()
     private val pending = HashSet<Link>()
@@ -69,9 +72,13 @@ internal class MeshEngine private constructor(internal val ctx: Context) : Route
         multicastLock.setReferenceCounted(false)
     }
 
+    private fun applyPower() {
+        if (running) holdLocks(true)
+    }
+
     private fun holdLocks(hold: Boolean) {
         try {
-            if (hold) {
+            if (hold && power.fullLocks()) {
                 wake.acquire()
                 wifiLock.acquire()
                 multicastLock.acquire()
@@ -110,6 +117,7 @@ internal class MeshEngine private constructor(internal val ctx: Context) : Route
         router = Router(this, self)
         running = true
         Diag.i("engine start node=" + nodeTag.substring(0, 8) + " self=" + Packet.hex(self).substring(0, 8))
+        power.start()
         holdLocks(true)
         if (Build.VERSION.SDK_INT >= 29) transports.add(WifiAwareTransport(ctx, this))
         transports.add(BleTransport(ctx, this))
@@ -143,6 +151,7 @@ internal class MeshEngine private constructor(internal val ctx: Context) : Route
         running = false
         Diag.i("engine stop clear=$clear")
         holdLocks(false)
+        power.stop()
         tickTask?.cancel(false)
         for (t in transports) t.stop()
         transports.clear()
@@ -193,11 +202,20 @@ internal class MeshEngine private constructor(internal val ctx: Context) : Route
             if (System.currentTimeMillis() >= forceUntil) forceEnd(fn) else forceEnforce(fn)
         }
         for (t in transports.toList()) t.tick()
-        if (tickCount % LONELY_TICKS == 0 && synchronized(lock) { byNode.isEmpty() } && forceNode == null) {
+        val lonely = synchronized(lock) { byNode.isEmpty() }
+        val nowMs = System.currentTimeMillis()
+        if (lonely) {
+            if (lonelySince == 0L) lonelySince = nowMs
+        } else {
+            lonelySince = 0L
+        }
+        val lonelyTicks = power.lonelyTicks()
+        if (lonelyTicks > 0 && tickCount % lonelyTicks == 0 && lonely && forceNode == null) {
             for (t in transports.toList()) sched.execute { t.rescanNow() }
         }
-        if (tickCount % PROBE_TICKS == 0 && forceNode == null && !forcing()) {
-            val name = if ((tickCount / PROBE_TICKS) % 2 == 0) "ble" else "wifi-direct"
+        val probeTicks = power.probeTicks(!lonely, if (lonelySince == 0L) 0L else nowMs - lonelySince)
+        if (probeTicks > 0 && tickCount % probeTicks == 0 && forceNode == null && !forcing()) {
+            val name = if ((tickCount / probeTicks) % 2 == 0) "ble" else "wifi-direct"
             for (t in transports.toList()) if (t.name() == name) sched.execute { t.probeNow() }
         }
     }
@@ -297,6 +315,15 @@ internal class MeshEngine private constructor(internal val ctx: Context) : Route
 
     fun onForeground() {
         lora()?.wake()
+        val now = System.currentTimeMillis()
+        if (running && forceNode == null && now - lastForegroundScan >= FOREGROUND_SCAN_GAP_MS) {
+            lastForegroundScan = now
+            Diag.i("app opened: scanning for neighbors now")
+            for (t in transports.toList()) sched.execute {
+                t.rescanNow()
+                t.probeNow()
+            }
+        }
     }
 
     internal fun lora(): LoraTransport? = transports.toList().firstOrNull { it is LoraTransport } as LoraTransport?
@@ -461,6 +488,8 @@ internal class MeshEngine private constructor(internal val ctx: Context) : Route
         loraOnly = on
         Diag.i("dev: own messages go " + (if (on) "over LoRa only" else "over every link"))
     }
+
+    override fun relayAllowed(): Boolean = power.relayAllowed()
 
     override fun neighbors(): List<String> = synchronized(lock) { ArrayList(byNode.keys) }
 
@@ -740,8 +769,7 @@ internal class MeshEngine private constructor(internal val ctx: Context) : Route
     companion object {
         private const val QUIET_NANOS = 30L * 1000000000L
         private const val TICK_SECONDS = 5L
-        private const val PROBE_TICKS = 3
-        private const val LONELY_TICKS = 6
+        private const val FOREGROUND_SCAN_GAP_MS = 20000L
         private const val RESCAN_GAP_MS = 8000L
         private const val FORCE_MS = 20000L
         private const val FORCE_FIND_MS = 15000L

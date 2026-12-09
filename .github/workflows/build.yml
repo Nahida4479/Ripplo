@@ -110,6 +110,11 @@ jobs:
             grep -m1 'certificate SHA-256 digest' "$RUNNER_TEMP/certs.txt" | awk '{print $NF}' > out/apk-cert-sha256.txt
           fi
 
+      - name: APK size report
+        env:
+          tag: ${{ steps.ver.outputs.tag }}
+        run: scripts/size_report.sh "out/Ripplo-$tag.apk" "APK $tag"
+
       - uses: actions/upload-artifact@v7
         if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
         with:
@@ -267,6 +272,11 @@ jobs:
             exit 1
           fi
           cp "$src" "out/Ripplo-$tag-play.aab"
+
+      - name: AAB size report
+        env:
+          tag: ${{ steps.ver.outputs.tag }}
+        run: scripts/size_report.sh "out/Ripplo-$tag-play.aab" "AAB $tag"
 
       - uses: actions/upload-artifact@v7
         with:

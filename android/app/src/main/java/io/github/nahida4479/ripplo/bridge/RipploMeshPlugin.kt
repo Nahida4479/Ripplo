@@ -138,6 +138,8 @@ class RipploMeshPlugin :
         "loraConnect" to ::loraConnect,
         "loraDisconnect" to ::loraDisconnect,
         "loraAuto" to ::loraAuto,
+        "powerMode" to ::powerMode,
+        "setPowerMode" to ::setPowerMode,
         "loraOnly" to ::loraOnly,
         "setLoraOnly" to ::setLoraOnly,
         "devConnect" to ::devConnect,
@@ -505,7 +507,7 @@ class RipploMeshPlugin :
     }
 
     private fun loraStatus(call: Call) {
-        call.resolve(engine.lora()?.status() ?: JSONObject().put("state", "off").put("auto", false).put("own", false).put("hopLimit", 7))
+        call.resolve(engine.lora()?.status() ?: JSONObject().put("state", "off").put("auto", false).put("own", false).put("hopLimit", 5))
     }
 
     private fun loraInfo(call: Call) {
@@ -530,6 +532,15 @@ class RipploMeshPlugin :
 
     private fun loraDisconnect(call: Call) {
         engine.lora()?.disconnect()
+        call.resolve()
+    }
+
+    private fun powerMode(call: Call) {
+        call.resolve(JSONObject().put("mode", engine.power.mode))
+    }
+
+    private fun setPowerMode(call: Call) {
+        engine.power.setMode(call.getString("mode") ?: "")
         call.resolve()
     }
 

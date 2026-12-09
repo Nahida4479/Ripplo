@@ -328,7 +328,7 @@ internal class BleTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, e
         try { sc.stopScan(codedScanCb) } catch (ignored: Exception) { }
         val f = ScanFilter.Builder().setServiceUuid(ParcelUuid(SERVICE)).build()
         val boost = boostCoded
-        val mode = if (boost) ScanSettings.SCAN_MODE_LOW_LATENCY else ScanSettings.SCAN_MODE_BALANCED
+        val mode = if (boost) ScanSettings.SCAN_MODE_LOW_LATENCY else if (engine.power.lowPowerScan()) ScanSettings.SCAN_MODE_LOW_POWER else ScanSettings.SCAN_MODE_BALANCED
         val coded = Build.VERSION.SDK_INT >= 26 && codedOn()
         val b = ScanSettings.Builder().setScanMode(mode)
         if (coded && !separateCoded) b.setLegacy(false).setPhy(ScanSettings.PHY_LE_ALL_SUPPORTED)
