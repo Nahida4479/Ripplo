@@ -28,7 +28,7 @@ report="$(mktemp)"
   unzip -v "$f" | awk '$NF ~ /(^|\/)(assets|res)\// {printf "%12d %12d  %s\n", $3, $1, $NF}' | sort -rn | head -20
 } > "$report" 2>&1
 if [[ "$f" == *.apk ]]; then
-  at="$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/apkanalyzer 2>/dev/null | tail -n1 || true)"
+  at="$(ls "${ANDROID_HOME:-/nonexistent}"/cmdline-tools/*/bin/apkanalyzer 2>/dev/null | tail -n1 || true)"
   if [[ -n "${at:-}" ]]; then
     {
       echo
