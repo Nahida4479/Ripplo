@@ -4,7 +4,7 @@ import io.github.nahida4479.ripplo.mesh.MeshEngine
 import io.github.nahida4479.ripplo.mesh.Packet
 import io.github.nahida4479.ripplo.platform.Diag
 import java.io.IOException
-import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.PriorityBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
@@ -13,6 +13,7 @@ internal abstract class Link(val engine: MeshEngine, val medium: String, val out
     companion object {
         const val QUEUE_CAP = 32L * 1024 * 1024
         const val STALE_NANOS = 12L * 1000000000L
+        const val BULK_BYTES = 4096
     }
 
     @Volatile
@@ -56,7 +57,12 @@ internal abstract class Link(val engine: MeshEngine, val medium: String, val out
     var windowStart: Long = 0L
     var windowCount: Int = 0
     val alive = AtomicBoolean(true)
-    private val queue = LinkedBlockingQueue<ByteArray>()
+    private class Frame(val bulk: Int, val seq: Long, val bytes: ByteArray) : Comparable<Frame> {
+        override fun compareTo(other: Frame): Int = if (bulk != other.bulk) bulk.compareTo(other.bulk) else seq.compareTo(other.seq)
+    }
+
+    private val queue = PriorityBlockingQueue<Frame>()
+    private val seq = AtomicLong()
     private val queued = AtomicLong()
     private val lenBuf = ByteArray(4)
     private var lenGot = 0
@@ -78,8 +84,8 @@ internal abstract class Link(val engine: MeshEngine, val medium: String, val out
             try {
                 while (alive.get()) {
                     val f = queue.poll(1, TimeUnit.SECONDS) ?: continue
-                    writeFrame(f)
-                    queued.addAndGet(-f.size.toLong())
+                    writeFrame(f.bytes)
+                    queued.addAndGet(-f.bytes.size.toLong())
                 }
             } catch (e: Exception) {
                 Diag.i("write failed $medium node=${node?.substring(0, 8) ?: "none"} $e")
@@ -105,7 +111,8 @@ internal abstract class Link(val engine: MeshEngine, val medium: String, val out
             queued.addAndGet(-f.size.toLong())
             return false
         }
-        return queue.offer(f)
+        val bulk = if (n > BULK_BYTES && packet[1].toInt() == Packet.DATA) 1 else 0
+        return queue.offer(Frame(bulk, seq.getAndIncrement(), f))
     }
 
     fun onBytes(d: ByteArray, off: Int, len: Int) {

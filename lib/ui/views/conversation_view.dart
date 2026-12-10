@@ -20,6 +20,7 @@ import '../ui_request_state.dart';
 import '../shared_widgets.dart';
 import '../../util/js_compat.dart' as js;
 import '../../util/coded_link_check.dart';
+import '../../util/image_compression.dart';
 
 const TextLeadingDistribution _even = TextLeadingDistribution.even;
 const int _maxStaged = 10;
@@ -383,22 +384,41 @@ class ChatViewState extends State<ChatView> {
     }
   }
 
-  String? routeLine() {
+  Neighbor? _neighborHit() {
     final cid = id;
-    final c = contact;
-    final known = c?['node'] as String?;
-    final node = widget.live || c?.ik != null ? _safeNode(cid) : null;
-    Neighbor? hit;
+    final known = contact?['node'] as String?;
+    final node = widget.live || contact?.ik != null ? _safeNode(cid) : null;
     for (final x in st.neighbors) {
       final card = x['card'];
       final xn = x['node'];
       if ((card is Map && card['id'] == cid) ||
           (node != null && xn == node) ||
           (known != null && xn == known)) {
-        hit = x;
-        break;
+        return x;
       }
     }
+    return null;
+  }
+
+  bool _onlyViaLora() {
+    final c = contact;
+    return !isGroup &&
+        _neighborHit() == null &&
+        c != null &&
+        c.loraAt > 0 &&
+        js.now() - c.loraAt < 30 * 60000;
+  }
+
+  bool _loraBlocksAttachments() {
+    if (!_onlyViaLora()) return false;
+    toast(t('loraNoAttachments'));
+    return true;
+  }
+
+  String? routeLine() {
+    final cid = id;
+    final c = contact;
+    final hit = _neighborHit();
     if (hit != null) {
       final links = hit['links'];
       final list = links is List && links.isNotEmpty
@@ -536,6 +556,7 @@ class ChatViewState extends State<ChatView> {
   Future<void> send() async {
     final v = text.text.trim();
     if ((v.isEmpty && staged.isEmpty) || v.length > api.maxText) return;
+    if (staged.isNotEmpty && _loraBlocksAttachments()) return;
     final items = staged;
     final to = replyTo?.id;
     setState(() {
@@ -550,10 +571,16 @@ class ChatViewState extends State<ChatView> {
       }
       for (var i = 0; i < items.length; i++) {
         final last = i == items.length - 1;
-        final bytes = await items[i].read();
+        var bytes = await items[i].read();
+        var type = items[i].type;
+        if (items[i].kind == 'image') {
+          final z = await compressImage(bytes, type);
+          bytes = z.bytes;
+          type = z.type;
+        }
         await api.sendAttachment(
           id,
-          (bytes: bytes, type: items[i].type, duration: null),
+          (bytes: bytes, type: type, duration: null),
           items[i].kind,
           caption: last && v.isNotEmpty ? v : null,
           replyTo: i == 0 ? to : null,
@@ -578,6 +605,7 @@ class ChatViewState extends State<ChatView> {
       toast(t('err_media_locked'));
       return;
     }
+    if (_loraBlocksAttachments()) return;
     List<XFile> files;
     try {
       files = await picker.pickMultipleMedia();
@@ -832,6 +860,7 @@ class ChatViewState extends State<ChatView> {
       toast(t('fileTooBig'));
       return;
     }
+    if (_loraBlocksAttachments()) return;
     try {
       await api.sendAttachment(
         id,

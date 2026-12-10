@@ -143,6 +143,7 @@ class _OnboardingViewState extends State<OnboardingView> {
                       hint: t('recoveryCode'),
                       label: t('recoveryCode'),
                       keyboardType: TextInputType.number,
+                      autofillHints: const [AutofillHints.password],
                       onChanged: _onCode,
                       onSubmitted: (_) => _restore(),
                     ),

@@ -72,7 +72,7 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
             .put("seen", seen).put("error", if (lastError.isNotEmpty()) lastError else scanNote).put("tx", tx.get()).put("rx", rx.get())
     }
 
-    fun auto(): Boolean = prefs.getBoolean("auto", true)
+    fun auto(): Boolean = prefs.getBoolean("auto", false)
 
     private fun hashOf(id: String): Int = id.hashCode().let { if (it == 0) 1 else it }
 

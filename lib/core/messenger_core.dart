@@ -972,6 +972,9 @@ abstract class _Base {
     final d = await openDb(dbName, await createVault(mesh), mesh, raw: raw);
     await d.put('kv', 'needsSessionReset', {'at': now()});
     await d.close();
+    try {
+      await mesh.backupChooseFolder();
+    } catch (_) {}
     return r;
   }
 

@@ -15,6 +15,7 @@ import '../../core/app_instances.dart' as api;
 import '../../core/diagnostic_log.dart';
 import '../../core/app_state.dart';
 import '../../crypto/contact_card_codec.dart' show RipploError;
+import '../../services/power_mode.dart';
 import '../../translations.dart';
 import '../../mesh/native_mesh_bridge.dart' as bridge;
 import '../../mesh/dev/desktop_loopback_mesh.dart' show DevMesh;
@@ -146,6 +147,8 @@ class _SettingsViewState extends State<SettingsView> {
   String? _draft;
   final _draftCtl = TextEditingController();
   Timer? _logTimer;
+  final PowerModeService _powerService = PowerModeService();
+  PowerMode _power = PowerMode.balanced;
   Timer? _devTimer;
   int _devTaps = 0;
   String? _openId;
@@ -177,6 +180,11 @@ class _SettingsViewState extends State<SettingsView> {
       final row = {...e, 'time': _clock(at is num ? at.toInt() : js.now())};
       setState(() => _stageLog = [row, ...(_stageLog)].take(100).toList());
     });
+    unawaited(
+      _powerService.read().then((m) {
+        if (mounted) setState(() => _power = m);
+      }),
+    );
     if (_state.settings.dev) _loadDev();
     if (_loraShown) {
       _offLora = _mesh.on('lora', (e) {
@@ -965,6 +973,38 @@ class _SettingsViewState extends State<SettingsView> {
     );
   }
 
+  Widget _powerCard() {
+    final c = context.rc;
+    return RCard(
+      children: [
+        for (final m in PowerMode.values)
+          RRow(
+            onTap: () {
+              setState(() => _power = m);
+              unawaited(_powerService.write(m));
+            },
+            children: [
+              RIconFrame(switch (m) {
+                PowerMode.always => LucideIcons.batteryCharging,
+                PowerMode.balanced => LucideIcons.refreshCw,
+                PowerMode.saver => LucideIcons.pause,
+              }),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(t(m.titleKey), style: rs(context, RipploText.rowLabel, null)),
+                    Text(t(m.descKey), style: rs(context, RipploText.rowHint, c.text2)),
+                  ],
+                ),
+              ),
+              if (_power == m) Lucide(LucideIcons.check, size: 18, color: c.accent),
+            ],
+          ),
+      ],
+    );
+  }
+
   Widget _security(RipploState s) {
     final c = context.rc;
     final (icon, hint) = switch (s.integrity.status) {
@@ -1517,6 +1557,8 @@ class _SettingsViewState extends State<SettingsView> {
         SectionHead(t('network')),
         _network(s),
         if (_loraShown) ...[SectionHead(t('loraTitle')), _loraCard()],
+        SectionHead(t('power_title')),
+        _powerCard(),
         SectionHead(t('security')),
         _security(s),
         BackupCard(

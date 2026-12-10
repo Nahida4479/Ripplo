@@ -8,6 +8,7 @@ internal class Router(private val host: Host, private val selfTag: ByteArray) {
         fun persist(p: Packet, from: String): Boolean
         fun routed(dest: String, via: String) {}
         fun onlyVia(): String? = null
+        fun relayAllowed(): Boolean = true
     }
 
     private class Rev(val prev: String, val dest: String, val t: Long) {
@@ -61,6 +62,10 @@ internal class Router(private val host: Host, private val selfTag: ByteArray) {
                     return 0
                 }
                 if (p.type == Packet.DISCOVER && !fromSelf) host.deliver(p, from)
+                if (!fromSelf && !host.relayAllowed()) {
+                    deadEnd(id)
+                    return 0
+                }
                 val q = p.copy()
                 if (!fromSelf) q.hops = minOf(p.hops + 1, 255)
                 val route = if (p.type == Packet.DATA) routes[dest] else null

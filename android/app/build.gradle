@@ -42,7 +42,7 @@ android {
     }
     packaging {
         jniLibs {
-            excludes += ['**/libsignal_jni*.dylib', '**/signal_jni*.dll', '**/libsignal_jni_testing.so']
+            excludes += ['**/libsignal_jni*.dylib', '**/signal_jni*.dll', '**/libsignal_jni_testing.so', '*.dylib', '*.dll', 'libsignal_jni*.dylib', 'signal_jni*.dll']
         }
     }
     signingConfigs {

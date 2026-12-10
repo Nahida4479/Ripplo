@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -51,6 +53,10 @@ class _BackupCardState extends State<BackupCard> {
   bool _busy = false;
   final _input = TextEditingController();
   final _restoreCode = TextEditingController();
+  final _saveUser = TextEditingController(text: 'Ripplo');
+  final _saveCode = TextEditingController();
+  final _saveNode = FocusNode();
+  final _userNode = FocusNode();
   String _restoreError = '';
 
   bridge.Mesh get _mesh => widget.mesh ?? bridge.mesh;
@@ -69,6 +75,11 @@ class _BackupCardState extends State<BackupCard> {
   void dispose() {
     _input.dispose();
     _restoreCode.dispose();
+    _saveUser.dispose();
+    _saveCode.dispose();
+    _saveNode.dispose();
+    _userNode.dispose();
+    _saveTimer?.cancel();
     super.dispose();
   }
 
@@ -96,6 +107,7 @@ class _BackupCardState extends State<BackupCard> {
   }
 
   void _close() => setState(() {
+    _saveTimer?.cancel();
     _step = null;
     _code = '';
     _check = '';
@@ -171,6 +183,7 @@ class _BackupCardState extends State<BackupCard> {
       _setup = true;
       _step = 'code';
     });
+    _autoSave();
     await _refresh();
   });
 
@@ -181,9 +194,11 @@ class _BackupCardState extends State<BackupCard> {
       _setup = false;
       _step = 'code';
     });
+    _autoSave();
   });
 
   void _wrote() => setState(() {
+    _saveTimer?.cancel();
     _check = '';
     _input.clear();
     _step = 'check';
@@ -268,6 +283,74 @@ class _BackupCardState extends State<BackupCard> {
     );
   }
 
+  Timer? _saveTimer;
+
+  void _autoSave() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (mounted && _step == 'code') _saveToManager();
+  });
+
+  void _later(int ms, void Function() fn) {
+    _saveTimer = Timer(Duration(milliseconds: ms), () {
+      if (mounted && _step == 'code') fn();
+    });
+  }
+
+  void _saveToManager() {
+    _userNode.requestFocus();
+    _later(150, () {
+      _saveNode.requestFocus();
+      _later(150, () {
+        final text = _groups.join(' ');
+        _saveCode.value = TextEditingValue(
+          text: text,
+          selection: TextSelection.collapsed(offset: text.length),
+        );
+        _later(300, () => TextInput.finishAutofillContext(shouldSave: true));
+      });
+    });
+  }
+
+  TextInputFormatter _lock(String Function() value) =>
+      TextInputFormatter.withFunction(
+        (old, next) => next.text == value() || next.text.isEmpty ? next : old,
+      );
+
+  Widget _saveFields() => AutofillGroup(
+    child: _stack([
+      ExcludeSemantics(
+        child: IgnorePointer(
+          child: SizedBox(
+            height: 1,
+            child: OverflowBox(
+              alignment: Alignment.topCenter,
+              minHeight: 0,
+              maxHeight: 160,
+              child: Opacity(
+                opacity: 0,
+                child: _stack([
+                  RField(
+                    controller: _saveUser,
+                    focusNode: _userNode,
+                    autofillHints: const [AutofillHints.username],
+                    inputFormatters: [_lock(() => _saveUser.text)],
+                  ),
+                  RField(
+                    controller: _saveCode,
+                    focusNode: _saveNode,
+                    obscure: true,
+                    keyboardType: TextInputType.visiblePassword,
+                    autofillHints: const [AutofillHints.newPassword],
+                    inputFormatters: [_lock(() => _groups.join(' '))],
+                  ),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ]),
+  );
+
   Future<void> _copyCode() async {
     await Clipboard.setData(ClipboardData(text: _code));
     toast(t('codeCopied'));
@@ -299,6 +382,8 @@ class _BackupCardState extends State<BackupCard> {
             kind: RBtnKind.ghost,
             onTap: _copyCode,
           ),
+          const SizedBox(height: 12),
+          _saveFields(),
           const SizedBox(height: 12),
           if (_setup) ...[
             _hint(t('codeWarn')),
@@ -345,6 +430,7 @@ class _BackupCardState extends State<BackupCard> {
               hint: t('recoveryCode'),
               label: t('recoveryCode'),
               keyboardType: TextInputType.number,
+              autofillHints: const [AutofillHints.password],
               onChanged: _onRestoreCode,
               onSubmitted: (_) => _restore(),
             ),

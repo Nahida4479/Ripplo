@@ -23,6 +23,8 @@ internal class BackupEngine(ctx: Context) {
     internal class Staged(val rows: NativeStore) {
         var meta: String? = null
         var dbKey: ByteArray? = null
+        var salt: ByteArray? = null
+        var digits: String? = null
         val signal: MutableMap<String, ByteArray> = LinkedHashMap()
     }
 
@@ -54,6 +56,15 @@ internal class BackupEngine(ctx: Context) {
         val code = buildString { repeat(CODE_DIGITS) { append(rng.nextInt(10)) } }
         val salt = ByteArray(16)
         rng.nextBytes(salt)
+        enableWith(code, salt)
+        return code
+    }
+
+    fun adopt(st: Staged) {
+        enableWith(st.digits ?: return, st.salt ?: return)
+    }
+
+    private fun enableWith(code: String, salt: ByteArray) {
         val key = BackupFormat.pbkdf2(code.toByteArray(StandardCharsets.US_ASCII), salt, ITERATIONS, 32)
         val plain = ByteBuffer.allocate(CODE_DIGITS + 16 + 32)
             .put(code.toByteArray(StandardCharsets.US_ASCII)).put(salt).put(key).array()
@@ -61,7 +72,6 @@ internal class BackupEngine(ctx: Context) {
         c.init(Cipher.ENCRYPT_MODE, wrapKey())
         val blob = c.iv + c.doFinal(plain)
         prefs().edit().putString("wrapped", Base64.encodeToString(blob, Base64.NO_WRAP)).remove("lastAt").commit()
-        return code
     }
 
     fun secrets(): Secrets? {
@@ -107,6 +117,8 @@ internal class BackupEngine(ctx: Context) {
         val r = BackupFormat.Reader(input, h, key)
         ctx.deleteDatabase(STAGING_DB)
         val st = Staged(NativeStore(ctx, STAGING_DB))
+        st.salt = h.salt
+        st.digits = digits
         try {
             st.rows.writableDatabase.beginTransaction()
             while (true) {
