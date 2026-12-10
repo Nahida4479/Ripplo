@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -77,6 +79,7 @@ class _BackupCardState extends State<BackupCard> {
     _saveCode.dispose();
     _saveNode.dispose();
     _userNode.dispose();
+    _saveTimer?.cancel();
     super.dispose();
   }
 
@@ -104,6 +107,7 @@ class _BackupCardState extends State<BackupCard> {
   }
 
   void _close() => setState(() {
+    _saveTimer?.cancel();
     _step = null;
     _code = '';
     _check = '';
@@ -194,6 +198,7 @@ class _BackupCardState extends State<BackupCard> {
   });
 
   void _wrote() => setState(() {
+    _saveTimer?.cancel();
     _check = '';
     _input.clear();
     _step = 'check';
@@ -278,23 +283,31 @@ class _BackupCardState extends State<BackupCard> {
     );
   }
 
+  Timer? _saveTimer;
+
   void _autoSave() => WidgetsBinding.instance.addPostFrameCallback((_) {
     if (mounted && _step == 'code') _saveToManager();
   });
 
-  Future<void> _saveToManager() async {
+  void _later(int ms, void Function() fn) {
+    _saveTimer = Timer(Duration(milliseconds: ms), () {
+      if (mounted && _step == 'code') fn();
+    });
+  }
+
+  void _saveToManager() {
     _userNode.requestFocus();
-    await Future<void>.delayed(const Duration(milliseconds: 150));
-    _saveNode.requestFocus();
-    await Future<void>.delayed(const Duration(milliseconds: 150));
-    _saveCode.value = TextEditingValue(
-      text: _groups.join(' '),
-      selection: TextSelection.collapsed(offset: _groups.join(' ').length),
-    );
-    await Future<void>.delayed(const Duration(milliseconds: 300));
-    if (mounted && _step == 'code') {
-      TextInput.finishAutofillContext(shouldSave: true);
-    }
+    _later(150, () {
+      _saveNode.requestFocus();
+      _later(150, () {
+        final text = _groups.join(' ');
+        _saveCode.value = TextEditingValue(
+          text: text,
+          selection: TextSelection.collapsed(offset: text.length),
+        );
+        _later(300, () => TextInput.finishAutofillContext(shouldSave: true));
+      });
+    });
   }
 
   TextInputFormatter _lock(String Function() value) =>
