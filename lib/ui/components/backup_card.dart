@@ -296,22 +296,36 @@ class _BackupCardState extends State<BackupCard> {
 
   Widget _saveFields() => AutofillGroup(
     child: _stack([
-      RField(
-        controller: _saveUser,
-        focusNode: _userNode,
-        label: t('codeSaveAccount'),
-        autofillHints: const [AutofillHints.username],
-        inputFormatters: [_lock(() => _saveUser.text)],
-      ),
-      RField(
-        controller: _saveCode,
-        focusNode: _saveNode,
-        obscure: true,
-        hint: t('codeTitle'),
-        label: t('codeTitle'),
-        keyboardType: TextInputType.visiblePassword,
-        autofillHints: const [AutofillHints.newPassword],
-        inputFormatters: [_lock(() => _groups.join(' '))],
+      ExcludeSemantics(
+        child: IgnorePointer(
+          child: SizedBox(
+            height: 1,
+            child: OverflowBox(
+              alignment: Alignment.topCenter,
+              minHeight: 0,
+              maxHeight: 160,
+              child: Opacity(
+                opacity: 0,
+                child: _stack([
+                  RField(
+                    controller: _saveUser,
+                    focusNode: _userNode,
+                    autofillHints: const [AutofillHints.username],
+                    inputFormatters: [_lock(() => _saveUser.text)],
+                  ),
+                  RField(
+                    controller: _saveCode,
+                    focusNode: _saveNode,
+                    obscure: true,
+                    keyboardType: TextInputType.visiblePassword,
+                    autofillHints: const [AutofillHints.newPassword],
+                    inputFormatters: [_lock(() => _groups.join(' '))],
+                  ),
+                ]),
+              ),
+            ),
+          ),
+        ),
       ),
       RBtn(
         text: t('codeSave'),
