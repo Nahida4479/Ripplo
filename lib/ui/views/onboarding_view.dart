@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart' show AutofillHints;
 import 'package:material_ui/material_ui.dart';
 
 import '../components/app_icon.dart';
