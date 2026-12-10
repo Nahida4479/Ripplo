@@ -311,7 +311,6 @@ const Map<String, String> _en = {
   'codeTitle': 'Your recovery code',
   'codeCopy': 'Copy code',
   'codeCopied': 'Code copied',
-  'codeSave': 'Save in password manager',
   'codeSaveAccount': 'Account',
   'codeWarn':
       'Keep this code somewhere safe, for example in a password manager. Without it a backup cannot be opened. Fingerprint and face unlock do not move to a new phone: there you restore with this code.',
@@ -721,7 +720,6 @@ const Map<String, String> _pl = {
   'codeTitle': 'Twój kod odzyskiwania',
   'codeCopy': 'Kopiuj kod',
   'codeCopied': 'Skopiowano kod',
-  'codeSave': 'Zapisz w menedżerze haseł',
   'codeSaveAccount': 'Konto',
   'codeWarn':
       'Przechowuj te kody w bezpiecznym miejscu, na przykład w menedżerze haseł. Bez nich nie otworzysz kopii zapasowej.',

@@ -179,6 +179,7 @@ class _BackupCardState extends State<BackupCard> {
       _setup = true;
       _step = 'code';
     });
+    _autoSave();
     await _refresh();
   });
 
@@ -189,6 +190,7 @@ class _BackupCardState extends State<BackupCard> {
       _setup = false;
       _step = 'code';
     });
+    _autoSave();
   });
 
   void _wrote() => setState(() {
@@ -276,6 +278,10 @@ class _BackupCardState extends State<BackupCard> {
     );
   }
 
+  void _autoSave() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (mounted && _step == 'code') _saveToManager();
+  });
+
   Future<void> _saveToManager() async {
     _userNode.requestFocus();
     await Future<void>.delayed(const Duration(milliseconds: 150));
@@ -286,7 +292,9 @@ class _BackupCardState extends State<BackupCard> {
       selection: TextSelection.collapsed(offset: _groups.join(' ').length),
     );
     await Future<void>.delayed(const Duration(milliseconds: 300));
-    TextInput.finishAutofillContext(shouldSave: true);
+    if (mounted && _step == 'code') {
+      TextInput.finishAutofillContext(shouldSave: true);
+    }
   }
 
   TextInputFormatter _lock(String Function() value) =>
@@ -326,12 +334,6 @@ class _BackupCardState extends State<BackupCard> {
             ),
           ),
         ),
-      ),
-      RBtn(
-        text: t('codeSave'),
-        block: true,
-        kind: RBtnKind.ghost,
-        onTap: _saveToManager,
       ),
     ]),
   );
