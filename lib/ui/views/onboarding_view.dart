@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart' show AutofillHints;
 import 'package:material_ui/material_ui.dart';
 
 import '../components/app_icon.dart';
@@ -143,6 +144,7 @@ class _OnboardingViewState extends State<OnboardingView> {
                       hint: t('recoveryCode'),
                       label: t('recoveryCode'),
                       keyboardType: TextInputType.number,
+                      autofillHints: const [AutofillHints.password],
                       onChanged: _onCode,
                       onSubmitted: (_) => _restore(),
                     ),

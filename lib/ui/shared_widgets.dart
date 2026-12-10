@@ -974,8 +974,12 @@ class RField extends StatefulWidget implements Margined {
     this.autofocus = false,
     this.inputFormatters,
     this.label,
+    this.autofillHints,
+    this.readOnly = false,
   });
 
+  final Iterable<String>? autofillHints;
+  final bool readOnly;
   final TextEditingController? controller;
   final FocusNode? focusNode;
   final String? hint;
@@ -1058,6 +1062,8 @@ class _RFieldState extends State<RField> {
           controller: widget.controller,
           focusNode: _node,
           enabled: widget.enabled,
+          readOnly: widget.readOnly,
+          autofillHints: widget.autofillHints,
           obscureText: widget.obscure,
           maxLength: widget.maxLength,
           maxLines: widget.maxLines,
