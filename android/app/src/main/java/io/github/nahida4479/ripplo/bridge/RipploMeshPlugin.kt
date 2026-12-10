@@ -1318,6 +1318,10 @@ class RipploMeshPlugin :
                     throw BackupFormat.BackupException(BackupFormat.BAD_FILE)
                 }
                 applyRestore(st)
+                try {
+                    be.adopt(st)
+                } catch (ignored: Exception) {
+                }
                 val r = JSONObject()
                 r.put("meta", meta)
                 r
