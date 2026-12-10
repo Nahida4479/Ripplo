@@ -54,6 +54,7 @@ class _BackupCardState extends State<BackupCard> {
   final _saveUser = TextEditingController(text: 'Ripplo');
   final _saveCode = TextEditingController();
   final _saveNode = FocusNode();
+  final _userNode = FocusNode();
   String _restoreError = '';
 
   bridge.Mesh get _mesh => widget.mesh ?? bridge.mesh;
@@ -75,6 +76,7 @@ class _BackupCardState extends State<BackupCard> {
     _saveUser.dispose();
     _saveCode.dispose();
     _saveNode.dispose();
+    _userNode.dispose();
     super.dispose();
   }
 
@@ -275,30 +277,41 @@ class _BackupCardState extends State<BackupCard> {
   }
 
   Future<void> _saveToManager() async {
+    _userNode.requestFocus();
+    await Future<void>.delayed(const Duration(milliseconds: 150));
     _saveNode.requestFocus();
-    _saveCode.text = '';
-    await WidgetsBinding.instance.endOfFrame;
-    _saveCode.text = _groups.join(' ');
-    await WidgetsBinding.instance.endOfFrame;
-    TextInput.finishAutofillContext();
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    _saveCode.value = TextEditingValue(
+      text: _groups.join(' '),
+      selection: TextSelection.collapsed(offset: _groups.join(' ').length),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    TextInput.finishAutofillContext(shouldSave: true);
   }
+
+  TextInputFormatter _lock(String Function() value) =>
+      TextInputFormatter.withFunction(
+        (old, next) => next.text == value() || next.text.isEmpty ? next : old,
+      );
 
   Widget _saveFields() => AutofillGroup(
     child: _stack([
       RField(
         controller: _saveUser,
-        readOnly: true,
+        focusNode: _userNode,
         label: t('codeSaveAccount'),
         autofillHints: const [AutofillHints.username],
+        inputFormatters: [_lock(() => _saveUser.text)],
       ),
       RField(
         controller: _saveCode,
         focusNode: _saveNode,
-        readOnly: true,
         obscure: true,
         hint: t('codeTitle'),
         label: t('codeTitle'),
+        keyboardType: TextInputType.visiblePassword,
         autofillHints: const [AutofillHints.newPassword],
+        inputFormatters: [_lock(() => _groups.join(' '))],
       ),
       RBtn(
         text: t('codeSave'),
