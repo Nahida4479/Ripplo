@@ -99,6 +99,16 @@ internal class PowerPolicy(private val ctx: Context, private val onChange: () ->
         return base shl steps
     }
 
+    fun loraRetryMs(misses: Int): Long {
+        val (base, cap) = when (effective()) {
+            ALWAYS -> Pair(20000L, 2L * 60L * 1000L)
+            BALANCED -> if (active()) Pair(45000L, 10L * 60L * 1000L) else Pair(2L * 60L * 1000L, 15L * 60L * 1000L)
+            else -> if (active()) Pair(2L * 60L * 1000L, 15L * 60L * 1000L) else Pair(10L * 60L * 1000L, 30L * 60L * 1000L)
+        }
+        val steps = minOf(maxOf(misses - 1, 0), 5)
+        return minOf(base shl steps, cap)
+    }
+
     fun lonelyTicks(): Int = when {
         effective() == ALWAYS -> 6
         active() -> 12

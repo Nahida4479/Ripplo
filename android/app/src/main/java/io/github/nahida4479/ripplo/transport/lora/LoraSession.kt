@@ -48,6 +48,8 @@ internal class LoraSession(
 
     val ready: Boolean get() = done && !ended
 
+    val node: Long get() = myNode
+
     fun attach(r: LoraRadio) {
         radio = r
         Diag.i("lora handshake: asking ${r.name} for its config")

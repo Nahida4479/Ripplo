@@ -221,6 +221,7 @@ internal class MeshEngine private constructor(internal val ctx: Context) : Route
     }
 
     private val helloAt = HashMap<String, Long>()
+    private val heldHellos = LinkedHashMap<String, ByteArray>()
 
     private fun touchWake() {
         if (wake.isHeld) return
@@ -503,18 +504,30 @@ internal class MeshEngine private constructor(internal val ctx: Context) : Route
     }
 
     private fun answerHello(p: Packet, from: String) {
+        if (p.payload.isEmpty() || p.payload[0] != '{'.code.toByte()) return
+        val o = try {
+            JSONObject(String(p.payload, Charsets.UTF_8))
+        } catch (e: JSONException) {
+            return
+        }
+        if (o.optString("t") != "hello") return
+        if (o.optString("card").isNotEmpty()) {
+            synchronized(lock) {
+                heldHellos.remove(from)
+                heldHellos[from] = p.encode()
+                if (heldHellos.size > MAX_HELD_HELLOS) heldHellos.remove(heldHellos.keys.first())
+            }
+        }
         val card = prefs.getString("helloCard", null) ?: return
-        if (prefs.getBoolean("helloHidden", false) || p.payload.isEmpty() || p.payload[0] != '{'.code.toByte()) return
+        if (prefs.getBoolean("helloHidden", false) || o.optInt("r", 0) != 1) return
         val now = System.currentTimeMillis()
         synchronized(lock) {
             if (now - (helloAt[from] ?: 0L) < 5000L) return
             helloAt[from] = now
         }
         try {
-            val o = JSONObject(String(p.payload, Charsets.UTF_8))
-            if (o.optString("t") != "hello" || o.optInt("r", 0) != 1) return
             sendApp(from, JSONObject().put("t", "hello").put("card", card).toString().toByteArray(Charsets.UTF_8))
-        } catch (ignored: JSONException) {
+        } catch (ignored: RuntimeException) {
         }
     }
 
@@ -530,7 +543,14 @@ internal class MeshEngine private constructor(internal val ctx: Context) : Route
         return true
     }
 
-    fun drainInbox(): List<Inbox.Item> = inbox.drain()
+    fun drainInbox(): List<Inbox.Item> {
+        val held = synchronized(lock) {
+            val l = heldHellos.map { Inbox.Item(it.value, it.key) }
+            heldHellos.clear()
+            l
+        }
+        return inbox.drain() + held
+    }
 
     fun dropCall(callId: String?) {
         inbox.removeCall(callId)
@@ -771,6 +791,7 @@ internal class MeshEngine private constructor(internal val ctx: Context) : Route
         private const val TICK_SECONDS = 5L
         private const val FOREGROUND_SCAN_GAP_MS = 20000L
         private const val RESCAN_GAP_MS = 8000L
+        private const val MAX_HELD_HELLOS = 64
         private const val FORCE_MS = 20000L
         private const val FORCE_FIND_MS = 15000L
         private const val FORCE_HOLD_MS = 10L * 60L * 1000L

@@ -162,6 +162,7 @@ class _SettingsViewState extends State<SettingsView> {
   final Map<String, bool> _broken = {};
   bridge.Unsub? _offStage;
   bridge.Unsub? _offLora;
+  Timer? _loraToast;
   bridge.LoraStatus _lora = bridge.LoraStatus.off;
   bridge.LoraInfo _loraInfo = bridge.LoraInfo.empty;
   bool _loraOnly = false;
@@ -193,7 +194,10 @@ class _SettingsViewState extends State<SettingsView> {
         final was = _lora;
         setState(() => _lora = n);
         if (n.state == 'connected' && was.state != 'connected') {
-          toast(t('loraConnected'));
+          _loraToast?.cancel();
+          _loraToast = Timer(const Duration(seconds: 4), () {
+            if (mounted && _lora.state == 'connected') toast(t('loraConnected'));
+          });
         } else if (n.error.isNotEmpty && n.error != was.error) {
           toast(t('loraFailed', {'err': _loraErr(n.error)}));
         }
@@ -210,6 +214,7 @@ class _SettingsViewState extends State<SettingsView> {
   void dispose() {
     _offStage?.call();
     _offLora?.call();
+    _loraToast?.cancel();
     _logTimer?.cancel();
     _devTimer?.cancel();
     _draftCtl.dispose();
@@ -1580,7 +1585,7 @@ class _SettingsViewState extends State<SettingsView> {
 }
 
 String _loraErr(String e) {
-  const known = {'radio_not_found', 'radio_handshake_timeout'};
+  const known = {'radio_not_found', 'radio_handshake_timeout', 'radio_busy'};
   return known.contains(e) ? t('loraErr_$e') : e;
 }
 
