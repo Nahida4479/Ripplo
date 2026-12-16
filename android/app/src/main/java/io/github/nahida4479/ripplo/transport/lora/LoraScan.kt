@@ -217,6 +217,18 @@ internal class LoraScan(private val ctx: Context) {
         return hits.toList()
     }
 
+    private fun named(r: NsdServiceInfo): String {
+        val base = r.serviceName ?: ""
+        val id = try {
+            r.attributes["id"]?.let { String(it, Charsets.UTF_8) }
+        } catch (e: Exception) {
+            null
+        }
+        val tail = id?.trim()?.trimStart('!')?.takeLast(4)?.lowercase()
+        if (tail == null || tail.length < 4 || base.lowercase().contains(tail)) return base
+        return "${base}_$tail"
+    }
+
     private fun mdns(ms: Long): List<LoraFound> {
         val out = ArrayList<LoraFound>()
         val n = ctx.getSystemService(Context.NSD_SERVICE) as NsdManager? ?: return out
@@ -260,7 +272,7 @@ internal class LoraScan(private val ctx: Context) {
 
                         override fun onServiceResolved(r: NsdServiceInfo?) {
                             val h = r?.host
-                            if (r != null && h is Inet4Address) out.add(LoraFound("tcp:" + h.hostAddress + ":" + r.port, r.serviceName, "tcp"))
+                            if (r != null && h is Inet4Address) out.add(LoraFound("tcp:" + h.hostAddress + ":" + r.port, named(r), "tcp"))
                             done.countDown()
                         }
                     })

@@ -162,6 +162,7 @@ class _SettingsViewState extends State<SettingsView> {
   final Map<String, bool> _broken = {};
   bridge.Unsub? _offStage;
   bridge.Unsub? _offLora;
+  Timer? _loraToast;
   bridge.LoraStatus _lora = bridge.LoraStatus.off;
   bridge.LoraInfo _loraInfo = bridge.LoraInfo.empty;
   bool _loraOnly = false;
@@ -193,7 +194,12 @@ class _SettingsViewState extends State<SettingsView> {
         final was = _lora;
         setState(() => _lora = n);
         if (n.state == 'connected' && was.state != 'connected') {
-          toast(t('loraConnected'));
+          _loraToast?.cancel();
+          _loraToast = Timer(const Duration(seconds: 4), () {
+            if (mounted && _lora.state == 'connected') {
+              toast(t('loraConnected'));
+            }
+          });
         } else if (n.error.isNotEmpty && n.error != was.error) {
           toast(t('loraFailed', {'err': _loraErr(n.error)}));
         }
@@ -210,6 +216,7 @@ class _SettingsViewState extends State<SettingsView> {
   void dispose() {
     _offStage?.call();
     _offLora?.call();
+    _loraToast?.cancel();
     _logTimer?.cancel();
     _devTimer?.cancel();
     _draftCtl.dispose();
@@ -791,30 +798,30 @@ class _SettingsViewState extends State<SettingsView> {
   }
 
   Future<void> _loraDialog(String title, String text, Widget? body) =>
-    showGeneralDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      barrierColor: const Color(0x00000000),
-      transitionDuration: Duration.zero,
-      pageBuilder: (ctx, _, _) => RSheet(
-        onDismiss: () => Navigator.pop(ctx),
-        label: title,
-        children: [
-          RSheetTitle(title),
-          RSheetText(text),
-          ?body,
-          RSheetActions(
-            children: [
-              RBtn(
-                text: t('close'),
-                kind: RBtnKind.ghost,
-                onTap: () => Navigator.pop(ctx),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
+      showGeneralDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        barrierColor: const Color(0x00000000),
+        transitionDuration: Duration.zero,
+        pageBuilder: (ctx, _, _) => RSheet(
+          onDismiss: () => Navigator.pop(ctx),
+          label: title,
+          children: [
+            RSheetTitle(title),
+            RSheetText(text),
+            ?body,
+            RSheetActions(
+              children: [
+                RBtn(
+                  text: t('close'),
+                  kind: RBtnKind.ghost,
+                  onTap: () => Navigator.pop(ctx),
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
 
   void _loraSetup() => _loraSheet(
     t('loraSetup'),
@@ -858,7 +865,9 @@ class _SettingsViewState extends State<SettingsView> {
     return RCard(
       children: [
         RRow(
-          onTap: on ? () => _loraSheet(l.radioName ?? t('loraTitle'), _loraDetails(l)) : null,
+          onTap: on
+              ? () => _loraSheet(l.radioName ?? t('loraTitle'), _loraDetails(l))
+              : null,
           children: [
             RIconFrame(LucideIcons.waves),
             _twoLine(
@@ -877,7 +886,12 @@ class _SettingsViewState extends State<SettingsView> {
           RRow(
             children: [
               RIconFrame(LucideIcons.triangleAlert),
-              Expanded(child: _hint(t('loraFailed', {'err': _loraErr(l.error)}), dy: -1)),
+              Expanded(
+                child: _hint(
+                  t('loraFailed', {'err': _loraErr(l.error)}),
+                  dy: -1,
+                ),
+              ),
             ],
           ),
         _loraAutoRow(l, (v) {
@@ -993,12 +1007,19 @@ class _SettingsViewState extends State<SettingsView> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(t(m.titleKey), style: rs(context, RipploText.rowLabel, null)),
-                    Text(t(m.descKey), style: rs(context, RipploText.rowHint, c.text2)),
+                    Text(
+                      t(m.titleKey),
+                      style: rs(context, RipploText.rowLabel, null),
+                    ),
+                    Text(
+                      t(m.descKey),
+                      style: rs(context, RipploText.rowHint, c.text2),
+                    ),
                   ],
                 ),
               ),
-              if (_power == m) Lucide(LucideIcons.check, size: 18, color: c.accent),
+              if (_power == m)
+                Lucide(LucideIcons.check, size: 18, color: c.accent),
             ],
           ),
       ],
@@ -1143,21 +1164,40 @@ class _SettingsViewState extends State<SettingsView> {
         if (!fromPlay)
           RRow(
             children: [
-              _acts([
-                _sm(
-                  t(u.checking ? 'checking' : 'checkNow'),
-                  u.checking ? null : () => widget.onCheckUpdate?.call(true),
+              Expanded(
+                child: Row(
+                  children: gapped([
+                    if (u.available)
+                      Expanded(
+                        child: _android && (u.apkUrl ?? '').isNotEmpty
+                            ? RBtn(
+                                text: t(
+                                  u.installing ? 'installing' : 'install',
+                                ),
+                                block: true,
+                                onTap: u.installing || u.checking
+                                    ? null
+                                    : () => widget.onInstall?.call(),
+                              )
+                            : RBtn(
+                                text: t('openRelease'),
+                                block: true,
+                                onTap: () => _open(u.url ?? ''),
+                              ),
+                      ),
+                    Expanded(
+                      child: RBtn(
+                        text: t(u.checking ? 'checking' : 'checkNow'),
+                        kind: u.available ? RBtnKind.ghost : RBtnKind.primary,
+                        block: true,
+                        onTap: u.checking || u.installing
+                            ? null
+                            : () => widget.onCheckUpdate?.call(true),
+                      ),
+                    ),
+                  ], kRowGap),
                 ),
-                if (u.available && _android && (u.apkUrl ?? '').isNotEmpty)
-                  _sm(
-                    t('install'),
-                    u.installing || u.checking
-                        ? null
-                        : () => widget.onInstall?.call(),
-                  )
-                else if (u.available)
-                  _sm(t('openRelease'), () => _open(u.url ?? '')),
-              ], start: true),
+              ),
             ],
           ),
         if (_android && !fromPlay)
@@ -1210,7 +1250,6 @@ class _SettingsViewState extends State<SettingsView> {
   List<Widget> _loraDev() {
     final i = _loraInfo;
     return [
-      _hintRow(t('devLoraTitle')),
       RRow(
         children: [
           Expanded(
@@ -1238,17 +1277,9 @@ class _SettingsViewState extends State<SettingsView> {
             _sm(t('devConnectBtn'), () => _loraDevConnect(r.id)),
           ],
         ),
-      RRow(
-        children: [
-          _acts([
-            _sm(
-              t('devLoraScanNow'),
-              _loraScanning ? null : _loraDevScan,
-              ghost: true,
-            ),
-          ]),
-        ],
-      ),
+      _btnGrid([
+        _devBtn(t('devLoraScanNow'), _loraScanning ? null : _loraDevScan),
+      ]),
       _toggle2(t('devLoraOnly'), _loraOnly, _setLoraOnly),
       if (_loraOnly) _hintRow(t('devLoraOnlyHint')),
       RRow(
@@ -1288,7 +1319,41 @@ class _SettingsViewState extends State<SettingsView> {
     ];
   }
 
-  Widget _developer(RipploState s) {
+  Widget _btnGrid(List<Widget> kids) => RRow(
+    children: [
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: gapped(
+            [
+              for (var i = 0; i < kids.length; i += 2)
+                Row(
+                  children: gapped([
+                    Expanded(child: kids[i]),
+                    Expanded(
+                      child: i + 1 < kids.length
+                          ? kids[i + 1]
+                          : const SizedBox.shrink(),
+                    ),
+                  ], kRowGap),
+                ),
+            ],
+            kRowGap,
+            vertical: true,
+          ),
+        ),
+      ),
+    ],
+  );
+
+  Widget _devBtn(String text, VoidCallback? onTap, {bool ghost = true}) => RBtn(
+    text: text,
+    kind: ghost ? RBtnKind.ghost : RBtnKind.primary,
+    block: true,
+    onTap: onTap,
+  );
+
+  List<Widget> _developer(RipploState s) {
     final c = context.rc;
     final mono11 = RipploText.rowHint.copyWith(fontSize: 11);
     final openLog = [
@@ -1296,173 +1361,198 @@ class _SettingsViewState extends State<SettingsView> {
         if (l.id == _openId) l,
     ].firstOrNull;
     final caps = _bleCaps.coded && _bleCaps.extended;
-    return RCard(
-      children: [
-        for (final x in _devTransports)
+    return [
+      RCard(
+        children: [
+          for (final x in _devTransports)
+            RRow(
+              children: [
+                Expanded(child: _lbl('${x['name']}')),
+                _Chip(
+                  js.truthy(x['running'])
+                      ? 'running'
+                      : js.truthy(x['unsupported'])
+                      ? 'unsupported'
+                      : 'stopped',
+                  kind: js.truthy(x['running'])
+                      ? RChipKind.ok
+                      : js.truthy(x['unsupported'])
+                      ? RChipKind.bad
+                      : RChipKind.warn,
+                ),
+              ],
+            ),
           RRow(
             children: [
-              Expanded(child: _lbl('${x['name']}')),
+              Expanded(child: _lbl('ble coded')),
               _Chip(
-                js.truthy(x['running'])
-                    ? 'running'
-                    : js.truthy(x['unsupported'])
-                    ? 'unsupported'
-                    : 'stopped',
-                kind: js.truthy(x['running'])
-                    ? RChipKind.ok
-                    : js.truthy(x['unsupported'])
-                    ? RChipKind.bad
-                    : RChipKind.warn,
+                caps ? 'supported' : 'unsupported',
+                kind: caps ? RChipKind.ok : RChipKind.bad,
               ),
             ],
           ),
-        RRow(
-          children: [
-            Expanded(child: _lbl('ble coded')),
-            _Chip(
-              caps ? 'supported' : 'unsupported',
-              kind: caps ? RChipKind.ok : RChipKind.bad,
-            ),
-          ],
-        ),
-        _hintRow(t('devStageTitle')),
-        if (_stageLog.isNotEmpty)
-          _scrollBox(
-            340,
-            RRows(
-              children: [
-                for (final e in _stageLog)
-                  RRow(
-                    children: [
-                      Expanded(
-                        child: Text.rich(
-                          TextSpan(
-                            style: monoStyle(
-                              context,
-                              mono11,
-                              _stageColor(c, e['stage'] as String?),
-                            ),
-                            children: [
-                              TextSpan(
-                                text:
-                                    '${e['time']} ${e['medium']} ${e['node']} ',
+        ],
+      ),
+      SectionHead(t('devStageTitle')),
+      RCard(
+        children: [
+          if (_stageLog.isNotEmpty)
+            _scrollBox(
+              340,
+              RRows(
+                children: [
+                  for (final e in _stageLog)
+                    RRow(
+                      children: [
+                        Expanded(
+                          child: Text.rich(
+                            TextSpan(
+                              style: monoStyle(
+                                context,
+                                mono11,
+                                _stageColor(c, e['stage'] as String?),
                               ),
-                              TextSpan(
-                                text: t('devStage_${e['stage']}'),
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
+                              children: [
+                                TextSpan(
+                                  text:
+                                      '${e['time']} ${e['medium']} ${e['node']} ',
                                 ),
-                              ),
-                              TextSpan(text: ' ${e['detail']}'),
-                            ],
+                                TextSpan(
+                                  text: t('devStage_${e['stage']}'),
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                TextSpan(text: ' ${e['detail']}'),
+                              ],
+                            ),
                           ),
                         ),
-                      ),
-                    ],
-                  ),
+                      ],
+                    ),
+                ],
+              ),
+            )
+          else
+            _hintRow('–'),
+        ],
+      ),
+      SectionHead('${t('devLogsTitle')} (${s.devLogs.length})'),
+      RCard(
+        children: [
+          if (s.devLogs.isEmpty) _hintRow('–'),
+          for (final l in s.devLogs) ...[
+            RRow(
+              children: [
+                _twoLine(
+                  context,
+                  l.name.isNotEmpty
+                      ? l.name
+                      : l.from.substring(0, l.from.length.clamp(0, 8)),
+                  '${localeDateTime(l.ts, 'en')} · ${(l.text.length / 1024).toStringAsFixed(1)} KB',
+                ),
               ],
             ),
-          )
-        else
-          _hintRow('–'),
-        _hintRow('${t('devLogsTitle')} (${s.devLogs.length})'),
-        for (final l in s.devLogs)
-          RRow(
-            children: [
-              _twoLine(
-                context,
-                l.name.isNotEmpty
-                    ? l.name
-                    : l.from.substring(0, l.from.length.clamp(0, 8)),
-                '${localeDateTime(l.ts, 'en')} · ${(l.text.length / 1024).toStringAsFixed(1)} KB',
+            _btnGrid([
+              _devBtn(
+                t(_openId == l.id ? 'devLogClose' : 'devLogOpen'),
+                () => setState(() => _openId = _openId == l.id ? null : l.id),
+                ghost: false,
               ),
-              _sm(
+              _devBtn(
                 t('devLogCopy'),
                 () => _copy(
                   '${l.name.isNotEmpty ? l.name : l.from.substring(0, l.from.length.clamp(0, 8))} ${localeDateTime(l.ts, 'en')}\n${l.text}',
                 ),
               ),
-              _sm(t('devLogUsb'), () => _usbSend(l)),
-              _sm(
-                t(_openId == l.id ? 'devLogClose' : 'devLogOpen'),
-                () => setState(() => _openId = _openId == l.id ? null : l.id),
+              _devBtn(t('devLogUsb'), () => _usbSend(l)),
+              _devBtn(t('devLogDelete'), () => api.deleteDevLog(l.id)),
+            ]),
+            if (openLog != null && openLog.id == l.id)
+              RRow(
+                children: [
+                  Expanded(
+                    child: _scrollBox(
+                      280,
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (final ln in openLog.text.split('\n'))
+                            Text(
+                              ln,
+                              style: rs(
+                                context,
+                                mono11.copyWith(fontFamily: debugFontFamily),
+                                _lineColor(c, ln),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ),
-              _sm(t('devLogDelete'), () => api.deleteDevLog(l.id), ghost: true),
-            ],
-          ),
-        if (openLog != null)
+          ],
+        ],
+      ),
+      if (_loraShown) ...[
+        SectionHead(t('devLoraTitle')),
+        RCard(children: _loraDev()),
+      ],
+      SectionHead(t('devForceTitle')),
+      RCard(
+        children: [
+          _hintRow(t('devForce')),
+          if (s.neighbors.isEmpty) _hintRow(t('noNeighbors')),
+          for (final n in s.neighbors) ...[
+            RRow(
+              children: [
+                Expanded(child: _lbl(_nodeName(n))),
+                SizedBox(
+                  width: 120,
+                  child: _Select(
+                    value: _specOf(n),
+                    label: t('devForce'),
+                    onChanged: (v) => setState(() => _forceSpec[n.node] = v),
+                  ),
+                ),
+              ],
+            ),
+            if (_specOf(n) == 'lora') _hintRow(t('devLoraForceHint')),
+            _btnGrid([
+              _devBtn(t('devConnectBtn'), () => _forceConnect(n), ghost: false),
+              _devBtn(t('devClose'), () => _forceClose(n)),
+            ]),
+          ],
+        ],
+      ),
+      SectionHead(t('devLogTitle')),
+      RCard(
+        children: [
           RRow(
             children: [
               Expanded(
                 child: _scrollBox(
                   280,
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (final ln in openLog.text.split('\n'))
-                        Text(
-                          ln,
-                          style: rs(
-                            context,
-                            mono11.copyWith(fontFamily: debugFontFamily),
-                            _lineColor(c, ln),
-                          ),
-                        ),
-                    ],
+                  Text(
+                    _devLog.isEmpty ? '–' : _devLog,
+                    style: monoStyle(context, mono11, c.text2),
                   ),
                 ),
               ),
             ],
           ),
-        if (_loraShown) ..._loraDev(),
-        _hintRow(t('devForce')),
-        for (final n in s.neighbors) ...[
-          RRow(
-            children: [
-              Expanded(child: _lbl(_nodeName(n))),
-              SizedBox(
-                width: 120,
-                child: _Select(
-                  value: _specOf(n),
-                  label: t('devForce'),
-                  onChanged: (v) => setState(() => _forceSpec[n.node] = v),
-                ),
-              ),
-              _acts([
-                _sm(t('devConnectBtn'), () => _forceConnect(n)),
-                _sm(t('devClose'), () => _forceClose(n), ghost: true),
-              ]),
-            ],
-          ),
-          if (_specOf(n) == 'lora') _hintRow(t('devLoraForceHint')),
+          _btnGrid([
+            _devBtn(t('refresh'), _loadDev),
+            _devBtn(t('copyLog'), () async {
+              await _loadDev();
+              _copy(_devLog);
+            }),
+            _devBtn(t('clearLog'), _clearDev),
+          ]),
         ],
-        RRow(
-          children: [
-            Expanded(
-              child: _scrollBox(
-                280,
-                Text(
-                  _devLog.isEmpty ? '–' : _devLog,
-                  style: monoStyle(context, mono11, c.text2),
-                ),
-              ),
-            ),
-          ],
-        ),
-        RRow(
-          children: [
-            _acts([
-              _sm(t('refresh'), _loadDev, ghost: true),
-              _sm(t('copyLog'), () async {
-                await _loadDev();
-                _copy(_devLog);
-              }, ghost: true),
-              _sm(t('clearLog'), _clearDev, ghost: true),
-            ]),
-          ],
-        ),
-      ],
-    );
+      ),
+    ];
   }
 
   Widget _contributor(String login) {
@@ -1570,7 +1660,7 @@ class _SettingsViewState extends State<SettingsView> {
         _updates(s),
         SectionHead(t('about')),
         _about(s),
-        if (s.settings.dev) ...[SectionHead(t('developer')), _developer(s)],
+        if (s.settings.dev) ...[SectionHead(t('developer')), ..._developer(s)],
         SectionHead(t('contributors')),
         for (final c in contributors) _contributor(c['login']!),
       ];
@@ -1580,7 +1670,7 @@ class _SettingsViewState extends State<SettingsView> {
 }
 
 String _loraErr(String e) {
-  const known = {'radio_not_found', 'radio_handshake_timeout'};
+  const known = {'radio_not_found', 'radio_handshake_timeout', 'radio_busy'};
   return known.contains(e) ? t('loraErr_$e') : e;
 }
 

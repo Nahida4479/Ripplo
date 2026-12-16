@@ -261,17 +261,24 @@ const Map<String, String> _en = {
   'loraPreset': 'Radio preset: Meshtastic LongFast',
   'loraSpeed': 'Speed: about 1 kbps',
   'loraErr_radio_not_found': 'radio not found nearby',
-  'loraErr_radio_handshake_timeout': 'no answer from the radio (handshake timeout)',
+  'loraErr_radio_handshake_timeout':
+      'no answer from the radio (handshake timeout)',
+  'loraErr_radio_busy':
+      'the radio is used by another app or phone (for example the Meshtastic app), it keeps dropping Ripplo right after connecting; close the other app or turn off its connection',
   'noNeighbors': 'No phones connected right now',
   'connected': 'Connected',
-  'loraNoAttachments': 'You are reachable only through LoRa, which is too slow for attachments and photos. Send text instead, or come into Wi-Fi or Bluetooth range.',
+  'loraNoAttachments':
+      'You are reachable only through LoRa, which is too slow for attachments and photos. Send text instead, or come into Wi-Fi or Bluetooth range.',
   'power_title': 'Battery usage',
   'power_always': 'Always active',
-  'power_always_desc': 'Scans often and keeps Wi-Fi and the processor awake. Finds neighbors fastest and uses the most battery.',
+  'power_always_desc':
+      'Scans often and keeps Wi-Fi and the processor awake. Finds neighbors fastest and uses the most battery.',
   'power_balanced': 'Balanced',
-  'power_balanced_desc': 'With the screen off, Wi-Fi power saving and multicast are released, scans run every 2-3 minutes in low-power mode and the processor wakes only to handle packets. Scans slow down when nobody is around. Below 20% battery this mode switches to Saver by itself.',
+  'power_balanced_desc':
+      'With the screen off, Wi-Fi power saving and multicast are released, scans run every 2-3 minutes in low-power mode and the processor wakes only to handle packets. Scans slow down when nobody is around. Below 20% battery this mode switches to Saver by itself.',
   'power_saver': 'Saver',
-  'power_saver_desc': 'Relays other people\'s packets only while the screen is on or the phone is charging, and scans rarely.',
+  'power_saver_desc':
+      'Relays other people\'s packets only while the screen is on or the phone is charging, and scans rarely.',
   'backgroundRelay': 'Background relay',
   'relayHint': 'Relayed messages are never shown',
   'security': 'Security',
@@ -289,6 +296,7 @@ const Map<String, String> _en = {
   'latestVersion': 'Latest version',
   'checkNow': 'Check now',
   'install': 'Install update',
+  'installing': 'Installing…',
   'openRelease': 'Open release page',
   'autoUpdate': 'Update automatically',
   'backup': 'Backup',
@@ -349,6 +357,8 @@ const Map<String, String> _en = {
   'devBleCodedHint':
       'Phone support: {coded}, extended advertising: {ext}. Always on when supported. Both phones need it.',
   'devForce': 'Force a connection with a person using one standard',
+  'devForceTitle': 'Force connection',
+  'devLogTitle': 'Diagnostic log',
   'devConnectBtn': 'Connect',
   'devLoraTitle': 'LoRa',
   'devLoraNone': 'No LoRa radio detected',
@@ -369,9 +379,12 @@ const Map<String, String> _en = {
       'Test mode: messages go out through the LoRa radio even when the phone is in Bluetooth or Wi-Fi range. Without a connected radio they will not be sent. Turn it off when done.',
   'devClose': 'Close link',
   'devStarted': 'Connection attempt started',
-  'devForceRunning': 'Dropping other links and forcing the chosen one (up to 15 s to find the phone, 7 s to connect)',
-  'devForceOk': 'Forced link is up; other links to this phone stay blocked until Close',
-  'devForceFailed': 'Forcing failed, everything was restored; details are in the log below',
+  'devForceRunning':
+      'Dropping other links and forcing the chosen one (up to 15 s to find the phone, 7 s to connect)',
+  'devForceOk':
+      'Forced link is up; other links to this phone stay blocked until Close',
+  'devForceFailed':
+      'Forcing failed, everything was restored; details are in the log below',
   'devNotStarted': 'Nothing to connect to (not discovered on this medium)',
   'devStageTitle': 'Connection steps (live)',
   'devStage_attempt': 'attempt',
@@ -393,7 +406,8 @@ const Map<String, String> _en = {
   'holdToSendLogs': 'Hold for 2 s to send logs to the developer',
   'waitingCard': 'Exchanging details…',
   'logNotSent': 'Logs not sent (no connection to the recipient)',
-  'logQueued': 'Logs queued: they will be sent when the phone is in range (retry every 60 s, expires in 12 h)',
+  'logQueued':
+      'Logs queued: they will be sent when the phone is in range (retry every 60 s, expires in 12 h)',
   'logPickTitle': 'Send logs to',
   'logSend': 'Send',
   'logNearby': 'nearby',
@@ -670,19 +684,27 @@ const Map<String, String> _pl = {
   'loraPreset': 'Preset radia: Meshtastic LongFast',
   'loraSpeed': 'Prędkość: ok. 1 kb/s',
   'loraErr_radio_not_found': 'nie znaleziono radia w pobliżu',
-  'loraErr_radio_handshake_timeout': 'radio nie odpowiada (przekroczono czas uzgadniania)',
+  'loraErr_radio_handshake_timeout':
+      'radio nie odpowiada (przekroczono czas uzgadniania)',
+  'loraErr_radio_busy':
+      'radio jest używane przez inną aplikację lub telefon (np. aplikację Meshtastic) i rozłącza Ripplo zaraz po połączeniu; zamknij tamtą aplikację lub wyłącz w niej połączenie',
   'noNeighbors': 'Brak połączonych telefonów',
   'connected': 'Połączono',
-  'loraNoAttachments': 'Ten kontakt jest osiągalny tylko przez LoRa, które jest zbyt wolne na załączniki i zdjęcia. Wyślij tekst albo zbliż się na zasięg Wi-Fi lub Bluetooth.',
+  'loraNoAttachments':
+      'Ten kontakt jest osiągalny tylko przez LoRa, które jest zbyt wolne na załączniki i zdjęcia. Wyślij tekst albo zbliż się na zasięg Wi-Fi lub Bluetooth.',
   'power_title': 'Zużycie baterii',
   'power_always': 'Zawsze aktywny',
-  'power_always_desc': 'Skanuje często i nie pozwala Wi-Fi ani procesorowi zasnąć. Najszybciej znajduje sąsiadów i zużywa najwięcej baterii.',
+  'power_always_desc':
+      'Skanuje często i nie pozwala Wi-Fi ani procesorowi zasnąć. Najszybciej znajduje sąsiadów i zużywa najwięcej baterii.',
   'power_balanced': 'Zrównoważony',
-  'power_balanced_desc': 'Przy wygaszonym ekranie zwalnia oszczędzanie Wi-Fi i multicast, skanuje co 2-3 minuty w trybie niskiego poboru, a procesor budzi się tylko do obsługi pakietów. Skany zwalniają, gdy nikogo nie ma w pobliżu. Poniżej 20% baterii ten tryb sam przechodzi na Oszczędny.',
+  'power_balanced_desc':
+      'Przy wygaszonym ekranie zwalnia oszczędzanie Wi-Fi i multicast, skanuje co 2-3 minuty w trybie niskiego poboru, a procesor budzi się tylko do obsługi pakietów. Skany zwalniają, gdy nikogo nie ma w pobliżu. Poniżej 20% baterii ten tryb sam przechodzi na Oszczędny.',
   'power_saver': 'Oszczędny',
-  'power_saver_desc': 'Przekazuje cudze pakiety tylko przy włączonym ekranie albo podczas ładowania i skanuje rzadko.',
+  'power_saver_desc':
+      'Przekazuje cudze pakiety tylko przy włączonym ekranie albo podczas ładowania i skanuje rzadko.',
   'backgroundRelay': 'Przekazywanie w tle',
-  'relayHint': 'Odznaczenie tej opcji spowoduje, że Ripplo nie będzie przekazywać przez twoje urządzenie pakietów sieci mesh.',
+  'relayHint':
+      'Odznaczenie tej opcji spowoduje, że Ripplo nie będzie przekazywać przez twoje urządzenie pakietów sieci mesh.',
   'security': 'Bezpieczeństwo',
   'integrity': 'Integralność aplikacji',
   'integrityOk': 'Oficjalna wersja',
@@ -698,6 +720,7 @@ const Map<String, String> _pl = {
   'latestVersion': 'Najnowsza wersja',
   'checkNow': 'Sprawdź teraz',
   'install': 'Zainstaluj aktualizację',
+  'installing': 'Instalowanie…',
   'openRelease': 'Otwórz stronę wydania',
   'autoUpdate': 'Aktualizuj automatycznie',
   'backup': 'Kopia zapasowa',
@@ -759,6 +782,8 @@ const Map<String, String> _pl = {
   'devBleCodedHint':
       'Obsługa w telefonie: {coded}, rozszerzone ogłaszanie: {ext}. Działa zawsze, gdy telefon to wspiera. Oba telefony muszą to mieć.',
   'devForce': 'Wymuś połączenie z osobą wybranym standardem',
+  'devForceTitle': 'Wymuszanie połączenia',
+  'devLogTitle': 'Dziennik diagnostyczny',
   'devLoraTitle': 'LoRa',
   'devLoraNone': 'Nie wykryto radia LoRa',
   'devLoraScanNow': 'Szukaj radiów',
@@ -779,9 +804,12 @@ const Map<String, String> _pl = {
       'Tryb testowy: wiadomości wychodzą przez radio LoRa nawet gdy telefon jest w zasięgu Bluetooth lub Wi-Fi. Bez połączonego radia nie zostaną wysłane. Wyłącz po teście.',
   'devClose': 'Zamknij łącze',
   'devStarted': 'Rozpoczęto próbę połączenia',
-  'devForceRunning': 'Rozłączam inne łącza i wymuszam wybrane (do 15 s na znalezienie telefonu, 7 s na połączenie)',
-  'devForceOk': 'Wymuszone łącze działa; inne łącza z tym telefonem są blokowane do Zamknij',
-  'devForceFailed': 'Wymuszenie nie powiodło się, wszystko przywrócono; szczegóły w logu poniżej',
+  'devForceRunning':
+      'Rozłączam inne łącza i wymuszam wybrane (do 15 s na znalezienie telefonu, 7 s na połączenie)',
+  'devForceOk':
+      'Wymuszone łącze działa; inne łącza z tym telefonem są blokowane do Zamknij',
+  'devForceFailed':
+      'Wymuszenie nie powiodło się, wszystko przywrócono; szczegóły w logu poniżej',
   'devNotStarted': 'Nie ma z czym się połączyć (nie wykryto na tym medium)',
   'devStageTitle': 'Etapy połączenia (na żywo)',
   'devStage_attempt': 'próba połączenia',
@@ -803,7 +831,8 @@ const Map<String, String> _pl = {
   'holdToSendLogs': 'Przytrzymaj 2 s, żeby wysłać logi do dewelopera',
   'waitingCard': 'Wymiana danych…',
   'logNotSent': 'Logi nie zostały wysłane (brak połączenia z odbiorcą)',
-  'logQueued': 'Logi czekają na wysłanie: zostaną wysłane, gdy telefon będzie w zasięgu (próba co 60 s, wygasa po 12 h)',
+  'logQueued':
+      'Logi czekają na wysłanie: zostaną wysłane, gdy telefon będzie w zasięgu (próba co 60 s, wygasa po 12 h)',
   'logPickTitle': 'Wyślij logi do',
   'logSend': 'Wyślij',
   'logNearby': 'w pobliżu',
