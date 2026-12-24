@@ -54,6 +54,7 @@ internal class BleTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, e
         private const val MAX_CLIENTS = 5
         private const val NONCE_ID = 0xFFFF
         private const val DIAL_GRACE_MS = 12000L
+        private const val DIAL_GAP_MS = 15000L
     }
 
     private var mgr: BluetoothManager? = null
@@ -407,7 +408,7 @@ internal class BleTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, e
             synchronized(active) {
                 if (active.contains(a) || active.size >= MAX_CLIENTS) return
                 val last = attempts[a]
-                if (last != null && now - last < 15000) return
+                if (last != null && now - last < (DIAL_GAP_MS shl min(fails[a] ?: 0, 2))) return
                 attempts[a] = now
                 if (attempts.size > 200) attempts.clear()
                 active.add(a)
@@ -456,7 +457,11 @@ internal class BleTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, e
             val a = device!!.address
             if (value[0].toInt() != 0) {
                 Diag.i("ble server link up $a")
-                if (serverLinks.containsKey(a)) return
+                val old = serverLinks.remove(a)
+                if (old != null) {
+                    old.replaced = true
+                    old.close()
+                }
                 val l = ServerLink(device)
                 serverLinks[a] = l
                 mine.add(l)
@@ -501,6 +506,7 @@ internal class BleTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, e
 
     private inner class ServerLink(val device: BluetoothDevice) : Link(this@BleTransport.engine, "ble", false) {
         val notifyDone = Awaiter()
+        @Volatile var replaced = false
 
         override fun writeFrame(frame: ByteArray) {
             val m = mtus[device.address]
@@ -529,6 +535,7 @@ internal class BleTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, e
         override fun closeImpl() {
             mine.remove(this)
             serverLinks.remove(device.address, this)
+            if (replaced) return
             try { server?.cancelConnection(device) } catch (ignored: Exception) { }
         }
     }

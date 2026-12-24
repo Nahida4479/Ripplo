@@ -17,26 +17,29 @@ import android.os.ParcelUuid
 import io.github.nahida4479.ripplo.platform.Diag
 import java.net.Inet4Address
 import java.net.InetSocketAddress
-import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.Executors
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 internal class LoraScan(private val ctx: Context) {
     companion object {
         private const val WINDOW_MS = 30000L
         private const val MAX_STARTS = 3
+        private const val LAN_MS = 5000L
+        private const val PROBE_DELAY_MS = 2500L
+        private const val PROBE_THREADS = 128
         private val scanLock = Any()
         private val lanLock = Any()
         private val starts = ArrayList<Long>()
 
-        private fun awaitSlot() {
-            while (true) {
+        private fun awaitSlot(max: Int, stopped: () -> Boolean) {
+            while (!stopped()) {
                 val wait = synchronized(starts) {
                     val now = System.currentTimeMillis()
                     starts.removeAll { now - it >= WINDOW_MS }
-                    if (starts.size < MAX_STARTS) {
+                    if (starts.size < max) {
                         starts.add(now)
                         0L
                     } else {
@@ -45,9 +48,30 @@ internal class LoraScan(private val ctx: Context) {
                 }
                 if (wait <= 0L) return
                 Diag.i("lora scan waiting ${wait}ms for a free scan slot")
-                Thread.sleep(wait)
+                nap(wait, stopped)
             }
         }
+
+        private fun nap(ms: Long, stopped: () -> Boolean) {
+            val end = System.currentTimeMillis() + ms
+            while (!stopped()) {
+                val left = end - System.currentTimeMillis()
+                if (left <= 0) return
+                Thread.sleep(minOf(left, 100L))
+            }
+        }
+    }
+
+    @Volatile var onFound: ((LoraFound) -> Unit)? = null
+    private val epoch = AtomicInteger()
+
+    fun cancel() {
+        epoch.incrementAndGet()
+    }
+
+    private fun stopper(): () -> Boolean {
+        val e = epoch.get()
+        return { epoch.get() != e }
     }
 
     private fun has(p: String) = ctx.checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
@@ -78,17 +102,29 @@ internal class LoraScan(private val ctx: Context) {
         return out
     }
 
-    private fun sweep(scanner: android.bluetooth.le.BluetoothLeScanner, filters: List<ScanFilter>, ms: Long, all: MutableSet<String>, found: MutableMap<String, LoraFound>) {
+    private fun sweep(
+        scanner: android.bluetooth.le.BluetoothLeScanner,
+        filters: List<ScanFilter>,
+        ms: Long,
+        max: Int,
+        all: MutableSet<String>,
+        found: MutableMap<String, LoraFound>,
+        stopped: () -> Boolean
+    ) {
         val add = { r: ScanResult ->
             val a = r.device.address
             val hit = r.scanRecord?.serviceUuids?.any { it.uuid == LoraBle.SERVICE } == true
-            synchronized(found) {
+            val fresh = synchronized(found) {
                 all.add(a)
                 if (hit || filters.isNotEmpty()) {
                     val n = r.scanRecord?.deviceName ?: try { r.device.name } catch (e: Exception) { null }
-                    found[a] = LoraFound("ble:$a", n ?: a, "ble")
+                    val was = found[a]
+                    if (was == null || (n != null && n != was.name)) LoraFound("ble:$a", n ?: a, "ble").also { found[a] = it } else null
+                } else {
+                    null
                 }
             }
+            if (fresh != null) onFound?.invoke(fresh)
         }
         val cb = object : ScanCallback() {
             override fun onScanResult(type: Int, r: ScanResult) {
@@ -106,10 +142,11 @@ internal class LoraScan(private val ctx: Context) {
             }
         }
         val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
-        awaitSlot()
+        awaitSlot(max, stopped)
+        if (stopped()) return
         scanner.startScan(filters, settings, cb)
         try {
-            Thread.sleep(ms)
+            nap(ms, stopped)
         } finally {
             try {
                 scanner.stopScan(cb)
@@ -118,24 +155,33 @@ internal class LoraScan(private val ctx: Context) {
         }
     }
 
-    fun ble(ms: Long): List<LoraFound> = synchronized(scanLock) {
+    fun ble(ms: Long, quick: Boolean = false): List<LoraFound> {
+        val stopped = stopper()
+        return synchronized(scanLock) { bleLocked(ms, quick, stopped) }
+    }
+
+    private fun bleLocked(ms: Long, quick: Boolean, stopped: () -> Boolean): List<LoraFound> {
         val found = LinkedHashMap<String, LoraFound>()
         val all = HashSet<String>()
         scanError = ""
         try {
             if (!permitted()) {
                 scanError = "permission missing"
-                return@synchronized emptyList()
+                return emptyList()
             }
             val adapter = (ctx.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter
             if (adapter == null || !adapter.isEnabled) {
                 scanError = "bluetooth off"
-                return@synchronized emptyList()
+                return emptyList()
             }
-            val scanner = adapter.bluetoothLeScanner ?: return@synchronized emptyList()
-            val filter = ScanFilter.Builder().setServiceUuid(ParcelUuid(LoraBle.SERVICE)).build()
-            sweep(scanner, listOf(filter), ms / 2, all, found)
-            if (found.isEmpty()) sweep(scanner, emptyList(), ms / 2, all, found)
+            val scanner = adapter.bluetoothLeScanner ?: return emptyList()
+            if (quick) {
+                sweep(scanner, emptyList(), ms, MAX_STARTS + 1, all, found, stopped)
+            } else {
+                val filter = ScanFilter.Builder().setServiceUuid(ParcelUuid(LoraBle.SERVICE)).build()
+                sweep(scanner, listOf(filter), ms / 2, MAX_STARTS, all, found, stopped)
+                if (found.isEmpty()) sweep(scanner, emptyList(), ms / 2, MAX_STARTS, all, found, stopped)
+            }
         } catch (e: Exception) {
             Diag.w("lora ble scan error $e")
             scanError = "scan error ${e.message}"
@@ -143,7 +189,7 @@ internal class LoraScan(private val ctx: Context) {
         seenBle = all.size
         val out = synchronized(found) { found.values.toList() }
         Diag.i("lora ble scan: ${all.size} devices, ${out.size} meshtastic" + out.joinToString("") { " [${it.name} ${it.id}]" })
-        out
+        return out
     }
 
     private fun wifiNet(): android.net.Network? {
@@ -173,36 +219,64 @@ internal class LoraScan(private val ctx: Context) {
         }
     }
 
-    fun lan(ms: Long, askKnown: Boolean = true): List<LoraFound> = synchronized(lanLock) {
-        val net = wifiNet()
-        val out = LinkedHashMap<String, LoraFound>()
-        for (f in mdns(maxOf(ms, 5000L))) out.putIfAbsent(f.id, f)
-        if (out.isEmpty() && askKnown) remembered(net)?.let { out[it.id] = it }
-        if (out.isEmpty() && askKnown) for (f in probe(net)) out.putIfAbsent(f.id, f)
-        Diag.i("lora wi-fi look: ${out.size} radio(s)" + out.values.joinToString("") { " [${it.name} ${it.id}]" })
-        out.values.toList()
+    fun lan(askKnown: Boolean = true): List<LoraFound> {
+        val stopped = stopper()
+        return synchronized(lanLock) { lanLocked(askKnown, stopped) }
     }
 
-    private fun probe(net: android.net.Network?): List<LoraFound> {
-        val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager? ?: return emptyList()
-        if (net == null) return emptyList()
-        val addr = cm.getLinkProperties(net)?.linkAddresses?.firstOrNull { it.address is Inet4Address } ?: return emptyList()
+    private fun lanLocked(askKnown: Boolean, stopped: () -> Boolean): List<LoraFound> {
+        if (stopped()) return emptyList()
+        val net = wifiNet()
+        val out = LinkedHashMap<String, LoraFound>()
+        val add = { f: LoraFound, named: Boolean ->
+            val fresh = synchronized(out) {
+                val was = out[f.id]
+                (was == null || (named && was.name != f.name)).also { if (it) out[f.id] = f }
+            }
+            if (fresh) onFound?.invoke(f)
+        }
+        val none = { synchronized(out) { out.isEmpty() } }
+        val side = if (askKnown) {
+            Thread({
+                nap(PROBE_DELAY_MS) { stopped() || !none() }
+                if (none() && !stopped()) remembered(net)?.let { add(it, false) }
+                if (none() && !stopped()) probe(net, stopped) { add(it, false) }
+            }, "ripplo-lora-probe").also {
+                it.isDaemon = true
+                it.start()
+            }
+        } else {
+            null
+        }
+        mdns(LAN_MS, stopped) { add(it, true) }
+        side?.join()
+        val list = synchronized(out) { out.values.toList() }
+        Diag.i("lora wi-fi look: ${list.size} radio(s)" + list.joinToString("") { " [${it.name} ${it.id}]" })
+        return list
+    }
+
+    private fun probe(net: android.net.Network?, stopped: () -> Boolean, found: (LoraFound) -> Unit) {
+        val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager? ?: return
+        if (net == null) return
+        val addr = cm.getLinkProperties(net)?.linkAddresses?.firstOrNull { it.address is Inet4Address } ?: return
         val me = addr.address.address
         val bits = addr.prefixLength.coerceIn(22, 30)
         val mask = (-1 shl (32 - bits))
         val base = ((me[0].toInt() and 255) shl 24 or ((me[1].toInt() and 255) shl 16) or ((me[2].toInt() and 255) shl 8) or (me[3].toInt() and 255)) and mask
-        val hits = ConcurrentLinkedQueue<LoraFound>()
-        val pool = Executors.newFixedThreadPool(64)
+        val hits = AtomicInteger()
+        val pool = Executors.newFixedThreadPool(PROBE_THREADS)
         for (i in 1 until (1 shl (32 - bits)) - 1) {
             val ip = base or i
             val host = "${ip ushr 24 and 255}.${ip ushr 16 and 255}.${ip ushr 8 and 255}.${ip and 255}"
             if (host == addr.address.hostAddress) continue
             pool.execute {
+                if (stopped()) return@execute
                 try {
                     val s = net.socketFactory.createSocket()
                     try {
                         s.connect(InetSocketAddress(host, 4403), 800)
-                        hits.add(LoraFound("tcp:$host:4403", host, "tcp"))
+                        hits.incrementAndGet()
+                        found(LoraFound("tcp:$host:4403", host, "tcp"))
                     } finally {
                         s.close()
                     }
@@ -213,8 +287,7 @@ internal class LoraScan(private val ctx: Context) {
         pool.shutdown()
         pool.awaitTermination(18, TimeUnit.SECONDS)
         pool.shutdownNow()
-        Diag.i("lora wifi probe found ${hits.size} radio(s) on the subnet")
-        return hits.toList()
+        Diag.i("lora wifi probe found ${hits.get()} radio(s) on the subnet")
     }
 
     private fun named(r: NsdServiceInfo): String {
@@ -229,9 +302,8 @@ internal class LoraScan(private val ctx: Context) {
         return "${base}_$tail"
     }
 
-    private fun mdns(ms: Long): List<LoraFound> {
-        val out = ArrayList<LoraFound>()
-        val n = ctx.getSystemService(Context.NSD_SERVICE) as NsdManager? ?: return out
+    private fun mdns(ms: Long, stopped: () -> Boolean, found: (LoraFound) -> Unit) {
+        val n = ctx.getSystemService(Context.NSD_SERVICE) as NsdManager? ?: return
         val queue = LinkedBlockingQueue<NsdServiceInfo>()
         val seen = HashSet<String>()
         val disc = object : NsdManager.DiscoveryListener {
@@ -252,11 +324,11 @@ internal class LoraScan(private val ctx: Context) {
             n.discoverServices("_meshtastic._tcp.", NsdManager.PROTOCOL_DNS_SD, disc)
         } catch (e: Exception) {
             Diag.w("lora lan scan error $e")
-            return out
+            return
         }
         try {
             val end = System.currentTimeMillis() + ms
-            while (true) {
+            while (!stopped()) {
                 val left = end - System.currentTimeMillis()
                 if (left <= 0) break
                 val i = queue.poll(minOf(left, 200L), TimeUnit.MILLISECONDS) ?: continue
@@ -272,7 +344,7 @@ internal class LoraScan(private val ctx: Context) {
 
                         override fun onServiceResolved(r: NsdServiceInfo?) {
                             val h = r?.host
-                            if (r != null && h is Inet4Address) out.add(LoraFound("tcp:" + h.hostAddress + ":" + r.port, named(r), "tcp"))
+                            if (r != null && h is Inet4Address) found(LoraFound("tcp:" + h.hostAddress + ":" + r.port, named(r), "tcp"))
                             done.countDown()
                         }
                     })
@@ -289,6 +361,5 @@ internal class LoraScan(private val ctx: Context) {
             } catch (ignored: Exception) {
             }
         }
-        return out
     }
 }

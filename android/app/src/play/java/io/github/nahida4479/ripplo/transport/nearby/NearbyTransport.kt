@@ -34,7 +34,7 @@ internal class NearbyTransport(ctx: Context, engine: MeshEngine) : Transport(ctx
         private const val REFRESH_MS = 300000L
         private const val RETRY_MS = 60000L
         private const val FALLBACK_DIAL_MS = 15000L
-        private const val MEDIUM = "wifi-direct"
+        private const val MEDIUM = "nearby"
     }
 
     private class Endpoint(val peer: String, val since: Long)

@@ -1840,16 +1840,36 @@ class _LoraRadios extends StatefulWidget {
 }
 
 class _LoraRadiosState extends State<_LoraRadios> {
-  List<bridge.LoraRadio>? _radios;
+  List<bridge.LoraRadio> _radios = const [];
+  bool _done = false;
+  late final bridge.Unsub _off;
 
   @override
   void initState() {
     super.initState();
+    _off = widget.mesh.on('loraFound', (e) {
+      if (!mounted || _done) return;
+      setState(() => _radios = bridge.LoraRadio.list(e['radios']));
+    });
     unawaited(
       widget.mesh.loraScan().then((r) {
-        if (mounted) setState(() => _radios = r);
+        if (!mounted) return;
+        final ids = [for (final x in _radios) x.id];
+        setState(() {
+          _done = true;
+          _radios = [
+            for (final id in ids) ...r.where((x) => x.id == id),
+            ...r.where((x) => !ids.contains(x.id)),
+          ];
+        });
       }),
     );
+  }
+
+  @override
+  void dispose() {
+    _off();
+    super.dispose();
   }
 
   @override
@@ -1858,24 +1878,24 @@ class _LoraRadiosState extends State<_LoraRadios> {
     final c = context.rc;
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
-      child: r == null || r.isEmpty
-          ? Text(
-              t(r == null ? 'loraScanning' : 'loraNoRadios'),
-              style: rs(context, RipploText.rowHint, c.text2),
-            )
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final x in r)
-                  RBtn(
-                    text:
-                        '${x.name} · ${t(x.link == 'tcp' ? 'loraWifi' : 'loraBluetooth')}',
-                    kind: RBtnKind.ghost,
-                    block: true,
-                    onTap: () => widget.onPick(x.id),
-                  ),
-              ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final x in r)
+            RBtn(
+              text:
+                  '${x.name} · ${t(x.link == 'tcp' ? 'loraWifi' : 'loraBluetooth')}',
+              kind: RBtnKind.ghost,
+              block: true,
+              onTap: () => widget.onPick(x.id),
             ),
+          if (!_done || r.isEmpty)
+            Text(
+              t(_done ? 'loraNoRadios' : 'loraScanning'),
+              style: rs(context, RipploText.rowHint, c.text2),
+            ),
+        ],
+      ),
     );
   }
 }

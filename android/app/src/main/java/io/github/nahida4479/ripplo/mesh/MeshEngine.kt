@@ -34,6 +34,7 @@ internal class MeshEngine private constructor(internal val ctx: Context) : Route
         fun onNeighbor(node: String, up: Boolean, medium: String, kbps: Long)
         fun onLora() {}
         fun onLoraReach(dest: String) {}
+        fun onLoraFound(radios: JSONArray) {}
     }
 
     internal val rx: ExecutorService = Executors.newSingleThreadExecutor { r -> daemon(r, "ripplo-rx") }
@@ -127,8 +128,8 @@ internal class MeshEngine private constructor(internal val ctx: Context) : Route
             val k = Class.forName("io.github.nahida4479.ripplo.transport.nearby.NearbyTransport")
             transports.add(k.getDeclaredConstructor(Context::class.java, MeshEngine::class.java).newInstance(ctx, this) as Transport)
         } catch (ignored: ReflectiveOperationException) {
-            transports.add(WifiDirectTransport(ctx, this))
         }
+        transports.add(WifiDirectTransport(ctx, this))
         for (t in transports) sched.execute { t.start() }
         tickTask = sched.scheduleWithFixedDelay({ tick() }, TICK_SECONDS, TICK_SECONDS, TimeUnit.SECONDS)
         if (launchService) MeshService.launch(ctx)
@@ -246,7 +247,7 @@ internal class MeshEngine private constructor(internal val ctx: Context) : Route
     internal fun hasFastLink(node: String): Boolean = synchronized(lock) {
         byNode[node]?.any { k ->
             val bleish = k.medium == "ble" || k.medium == "l2cap"
-            k.medium == "lan" || k.medium == "wifi-aware" || (bleish && !k.note.contains("coded"))
+            k.medium == "lan" || k.medium == "wifi-aware" || k.medium == "nearby" || (bleish && !k.note.contains("coded"))
         } ?: false
     }
 
@@ -312,6 +313,10 @@ internal class MeshEngine private constructor(internal val ctx: Context) : Route
 
     internal fun loraChanged() {
         listener?.onLora()
+    }
+
+    internal fun loraFound(radios: JSONArray) {
+        listener?.onLoraFound(radios)
     }
 
     fun onForeground() {
@@ -413,7 +418,7 @@ internal class MeshEngine private constructor(internal val ctx: Context) : Route
             for (o in list) {
                 if (o.medium != link.medium) continue
                 val initOld = if (o.outbound) nodeTag else tag
-                if (initNew < initOld) {
+                if (initNew < initOld || (initNew == initOld && System.nanoTime() - o.lastRx > QUIET_NANOS)) {
                     toClose.add(o)
                 } else {
                     loser = true
@@ -804,7 +809,7 @@ internal class MeshEngine private constructor(internal val ctx: Context) : Route
             instance ?: MeshEngine(ctx.applicationContext).also { instance = it }
 
         internal fun nominalKbps(medium: String): Long = when (medium) {
-            "lan", "wifi-aware", "wifi-direct" -> 20000
+            "lan", "wifi-aware", "wifi-direct", "nearby" -> 20000
             "l2cap" -> 300
             "lora" -> 1
             else -> 50

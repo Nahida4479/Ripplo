@@ -39,6 +39,16 @@ class MeshError implements Exception {
 class LoraRadio {
   const LoraRadio({required this.id, required this.name, required this.link});
 
+  static List<LoraRadio> list(Object? v) => [
+    for (final r in v is List ? v : const [])
+      if (r is Map && r['id'] is String)
+        LoraRadio(
+          id: r['id'] as String,
+          name: r['name'] as String? ?? '',
+          link: r['link'] as String? ?? 'ble',
+        ),
+  ];
+
   final String id;
   final String name;
   final String link;
@@ -439,15 +449,7 @@ class MeshBridge implements Mesh {
   @override
   Future<List<LoraRadio>> loraScan() async {
     try {
-      return _maps(_map(await _call('loraScan'))['radios'])
-          .map(
-            (r) => LoraRadio(
-              id: r['id'] as String,
-              name: r['name'] as String,
-              link: r['link'] as String? ?? 'ble',
-            ),
-          )
-          .toList();
+      return LoraRadio.list(_map(await _call('loraScan'))['radios']);
     } catch (_) {
       return [];
     }

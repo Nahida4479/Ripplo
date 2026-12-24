@@ -502,6 +502,10 @@ class RipploMeshPlugin :
         emit("loraReach", JSONObject().put("dest", dest))
     }
 
+    override fun onLoraFound(radios: JSONArray) {
+        emit("loraFound", JSONObject().put("radios", radios))
+    }
+
     override fun onLora() {
         emit("lora", engine.lora()?.status() ?: JSONObject().put("state", "off").put("auto", false).put("own", false).put("hopLimit", 5))
     }
@@ -515,9 +519,9 @@ class RipploMeshPlugin :
     }
 
     private fun loraScan(call: Call) {
-        val r = JSONObject()
-        r.put("radios", engine.lora()?.scanRadios() ?: JSONArray())
-        call.resolve(r)
+        run(loraExec, call) {
+            JSONObject().put("radios", engine.lora()?.scanRadios() ?: JSONArray())
+        }
     }
 
     private fun loraConnect(call: Call) {
@@ -1544,6 +1548,7 @@ class RipploMeshPlugin :
         private val shareExec = Executors.newSingleThreadExecutor()
         private val drainExec = Executors.newSingleThreadExecutor()
         private val callExec = Executors.newSingleThreadExecutor()
+        private val loraExec = Executors.newSingleThreadExecutor()
         private val signalExec = Executors.newSingleThreadExecutor()
         private val storeExec = Executors.newSingleThreadExecutor()
         private val backupExec = Executors.newSingleThreadExecutor()

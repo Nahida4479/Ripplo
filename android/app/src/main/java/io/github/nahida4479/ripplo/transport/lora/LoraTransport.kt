@@ -6,6 +6,7 @@ import io.github.nahida4479.ripplo.platform.Diag
 import io.github.nahida4479.ripplo.transport.Transport
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.FutureTask
 import java.util.concurrent.atomic.AtomicLong
 import org.json.JSONArray
 import org.json.JSONObject
@@ -25,12 +26,16 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
         const val DROP_RETRY_MS = 15000L
         const val LOST_RETRY_MS = 15000L
         const val WAKE_GAP_MS = 20000L
+        const val QUICK_SCAN_MS = 5000L
+        const val RECENT_MS = 2L * 60L * 1000L
         val BUSY_MS = longArrayOf(2L * 60L * 1000L, 5L * 60L * 1000L, 10L * 60L * 1000L)
     }
 
     private val prefs = ctx.getSharedPreferences("ripplo_lora", Context.MODE_PRIVATE)
     private val scan = LoraScan(ctx)
     private val failed = ConcurrentHashMap<String, Long>()
+    private val listed = ConcurrentHashMap<String, LoraFound>()
+    @Volatile private var chosen: LoraFound? = null
     @Volatile private var state = "off"
     @Volatile private var session: LoraSession? = null
     @Volatile private var link: LoraLink? = null
@@ -229,10 +234,13 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
 
     private fun pick(): LoraFound? {
         val own = own()
+        val direct = chosen
+        chosen = null
+        if (direct != null && direct.id == own) return direct
         if (own == null) {
             if (!auto()) return null
             val now = System.currentTimeMillis()
-            val wifi = scan.lan(3000)
+            val wifi = scan.lan()
             failed.entries.removeIf { it.value < now }
             seenRadios = wifi
             scannedAt = now
@@ -255,7 +263,7 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
         val bonded = scan.bonded().firstOrNull { it.id == own }
         val tails = listOfNotNull(prefs.getString("ownName", null), bonded?.name, prefs.getString("ownNode", null))
             .map { it.takeLast(4).lowercase() }.filter { it.length == 4 }.distinct()
-        val lan = scan.lan(3000)
+        val lan = scan.lan()
         seenRadios = ble + lan
         lan.firstOrNull { it.id == own }?.let { return it }
         val ownNode = prefs.getString("ownNode", null)
@@ -285,7 +293,7 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
     private fun fallback(f: LoraFound, s: LoraSession): LoraRadio? {
         if (f.link != "ble") return null
         val tail = f.name.takeLast(4).lowercase()
-        val lan = scan.lan(3000)
+        val lan = scan.lan()
         val match = lan.firstOrNull { it.name.lowercase().contains(tail) } ?: return null
         Diag.i("lora radio busy over ble, trying wi-fi")
         return try {
@@ -369,6 +377,8 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
 
     fun connectOwn(id: String) {
         prefs.edit().putString("own", id).remove("ownName").remove("ownNode").apply()
+        chosen = listed[id]
+        scan.cancel()
         failed.remove(id)
         session?.end()
         lastError = ""
@@ -376,6 +386,7 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
         misses = 0
         dropStreak = 0
         busyUntil = 0L
+        tick()
     }
 
     fun disconnect() {
@@ -393,10 +404,13 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
     }
 
     private fun survey(withBle: Boolean): List<LoraFound> {
-        val ble = if (withBle) scan.ble(6000) else emptyList()
+        val look = if (withBle) FutureTask { scan.ble(QUICK_SCAN_MS, true) } else null
+        if (look != null) Thread(look, "ripplo-lora-look").also { it.isDaemon = true }.start()
+        val lan = scan.lan(session == null)
+        val ble = look?.get() ?: emptyList()
         if (withBle) noteScan()
         val all = LinkedHashMap<String, LoraFound>()
-        for (f in ble + scan.lan(3000, session == null)) all.putIfAbsent(f.id, f)
+        for (f in ble + lan) all.putIfAbsent(f.id, f)
         val list = all.values.toList()
         if (withBle) {
             surveyBle = ble
@@ -410,14 +424,34 @@ internal class LoraTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, 
         return list
     }
 
-    fun scanRadios(): JSONArray {
+    private fun json(list: Collection<LoraFound>): JSONArray {
         val out = JSONArray()
-        val list = survey(true)
-        val ids = HashSet<String>()
-        for (f in list + scan.bonded()) {
-            if (ids.add(f.id)) out.put(JSONObject().put("id", f.id).put("name", f.name).put("link", f.link))
-        }
+        for (f in list) out.put(JSONObject().put("id", f.id).put("name", f.name).put("link", f.link))
         return out
+    }
+
+    fun scanRadios(): JSONArray {
+        val live = LinkedHashMap<String, LoraFound>()
+        val show = { l: List<LoraFound> ->
+            for (f in l) listed[f.id] = f
+            engine.loraFound(synchronized(live) {
+                for (f in l) live[f.id] = f
+                json(live.values)
+            })
+        }
+        listed.clear()
+        val bonded = scan.bonded()
+        val recent = if (System.currentTimeMillis() - surveyAt < RECENT_MS) surveyRadios else emptyList()
+        if (recent.isNotEmpty() || bonded.isNotEmpty()) show(recent + bonded)
+        scan.onFound = { show(listOf(it)) }
+        val found = try {
+            survey(true)
+        } finally {
+            scan.onFound = null
+        }
+        val all = LinkedHashMap<String, LoraFound>()
+        for (f in found + bonded) all.putIfAbsent(f.id, f)
+        return json(all.values)
     }
 
     private fun nearbyCount(): Int {

@@ -21,6 +21,7 @@ const Map<String, String> _medium = {
   'aware': 'Wi-Fi Aware',
   'wifi-aware': 'Wi-Fi Aware',
   'multipeer': 'Multipeer',
+  'nearby': 'Nearby',
   'l2cap': 'BLE',
   'lora': 'LoRa',
 };
@@ -451,7 +452,9 @@ class _PeopleViewState extends State<PeopleView> {
     if (n.bridge) {
       action = const SizedBox.shrink();
     } else if (cid == null || cm == null) {
-      action = RHint(t('waitingCard'));
+      action = RHint(
+        t(truthy(n['unsupported']) ? 'updateNeeded' : 'waitingCard'),
+      );
     } else {
       action = _action(
         context,
