@@ -30,6 +30,7 @@ import android.os.Looper
 import android.os.ParcelUuid
 import io.github.nahida4479.ripplo.mesh.Awaiter
 import io.github.nahida4479.ripplo.mesh.MeshEngine
+import io.github.nahida4479.ripplo.mesh.PowerRules
 import io.github.nahida4479.ripplo.platform.Diag
 import io.github.nahida4479.ripplo.transport.Link
 import io.github.nahida4479.ripplo.transport.ble.coded.BleCoded
@@ -78,6 +79,8 @@ internal class BleTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, e
     @Volatile private var lastHitAt = 0L
     @Volatile private var lastScanStart = 0L
     @Volatile private var lastAdvStart = 0L
+    @Volatile private var advLevel = PowerRules.ADV_FAST
+    @Volatile private var liveScanMode = ScanSettings.SCAN_MODE_BALANCED
     @Volatile private var forceNode: String? = null
     @Volatile private var boostCoded = false
     private val active = HashSet<String>()
@@ -243,8 +246,25 @@ internal class BleTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, e
             return
         }
         val now = System.currentTimeMillis()
-        if (server != null && serverLinks.isEmpty() && engine.neighbors().isEmpty() && now - lastAdvStart > 120000) restartAdvertising()
-        if (now - lastScanStart > 300000 || (now - lastHit() > 45000 && now - lastScanStart > 20000)) restartScan()
+        val rules = engine.power.rules()
+        if (server != null && serverLinks.isEmpty() && engine.neighbors().isEmpty() && now - lastAdvStart > rules.lonelyAdvertiseGapMs()) restartAdvertising()
+        if (now - lastScanStart > 300000 || (now - lastHit() > 45000 && now - lastScanStart > rules.lonelyScanGapMs())) restartScan()
+        onPower()
+    }
+
+    private fun scanMode(): Int = if (engine.power.rules().full()) ScanSettings.SCAN_MODE_BALANCED else ScanSettings.SCAN_MODE_LOW_POWER
+
+    override fun onPower() {
+        if (engine.forcing()) return
+        val level = engine.power.rules().advertiseLevel()
+        if (server != null && lastAdvStart != 0L && level != advLevel) restartAdvertising()
+        val mode = scanMode()
+        if (boostCoded || mode == liveScanMode) return
+        if (mode == ScanSettings.SCAN_MODE_LOW_POWER) {
+            restartScan()
+        } else {
+            main.postDelayed({ if (running && !boostCoded && scanMode() != liveScanMode) restartScan() }, 8000)
+        }
     }
 
     override fun probe() {
@@ -305,8 +325,16 @@ internal class BleTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, e
         val adv = adapter!!.bluetoothLeAdvertiser
         advertiser = adv
         if (adv == null) return
+        val level = engine.power.rules().advertiseLevel()
+        advLevel = level
         val s = AdvertiseSettings.Builder()
-            .setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_LOW_LATENCY)
+            .setAdvertiseMode(
+                when (level) {
+                    PowerRules.ADV_FAST -> AdvertiseSettings.ADVERTISE_MODE_LOW_LATENCY
+                    PowerRules.ADV_MEDIUM -> AdvertiseSettings.ADVERTISE_MODE_BALANCED
+                    else -> AdvertiseSettings.ADVERTISE_MODE_LOW_POWER
+                }
+            )
             .setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_HIGH)
             .setConnectable(true)
             .setTimeout(0)
@@ -317,7 +345,7 @@ internal class BleTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, e
             .addManufacturerData(NONCE_ID, nonce)
             .build()
         adv.startAdvertising(s, d, advCb)
-        if (codedOn()) codedAdv.start(adv, d)
+        if (codedOn()) codedAdv.start(adv, d, level == PowerRules.ADV_SLOW)
     }
 
     private fun startScan() = synchronized(scanLock) {
@@ -329,7 +357,8 @@ internal class BleTransport(ctx: Context, engine: MeshEngine) : Transport(ctx, e
         try { sc.stopScan(codedScanCb) } catch (ignored: Exception) { }
         val f = ScanFilter.Builder().setServiceUuid(ParcelUuid(SERVICE)).build()
         val boost = boostCoded
-        val mode = if (boost) ScanSettings.SCAN_MODE_LOW_LATENCY else if (engine.power.lowPowerScan()) ScanSettings.SCAN_MODE_LOW_POWER else ScanSettings.SCAN_MODE_BALANCED
+        val mode = if (boost) ScanSettings.SCAN_MODE_LOW_LATENCY else scanMode()
+        liveScanMode = mode
         val coded = Build.VERSION.SDK_INT >= 26 && codedOn()
         val b = ScanSettings.Builder().setScanMode(mode)
         if (coded && !separateCoded) b.setLegacy(false).setPhy(ScanSettings.PHY_LE_ALL_SUPPORTED)

@@ -394,7 +394,9 @@ class RipploMeshPlugin :
 
     fun onHostPause() {
         foreground = false
-        if (::engine.isInitialized) engine.setJsAttached(false)
+        if (!::engine.isInitialized) return
+        engine.setJsAttached(false)
+        engine.onBackground()
     }
 
     fun onHostResume() {

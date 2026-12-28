@@ -37,6 +37,9 @@ internal abstract class Link(val engine: MeshEngine, val medium: String, val out
     @Volatile
     var lastRx: Long = System.nanoTime()
 
+    @Volatile
+    var lastUse: Long = 0L
+
     var strikes: Int = 0
 
     @Volatile

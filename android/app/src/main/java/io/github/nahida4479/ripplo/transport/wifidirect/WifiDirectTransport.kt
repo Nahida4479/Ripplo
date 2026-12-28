@@ -19,6 +19,7 @@ import android.os.Handler
 import android.os.Looper
 import androidx.core.content.ContextCompat
 import io.github.nahida4479.ripplo.mesh.MeshEngine
+import io.github.nahida4479.ripplo.mesh.PowerRules
 import io.github.nahida4479.ripplo.platform.Diag
 import io.github.nahida4479.ripplo.transport.StreamLink
 import io.github.nahida4479.ripplo.transport.Transport
@@ -33,6 +34,10 @@ internal class WifiDirectTransport(ctx: Context, engine: MeshEngine) : Transport
     private var channel: WifiP2pManager.Channel? = null
     private var server: ServerSocket? = null
     private var lastDiscover = 0L
+    @Volatile
+    private var lastConnect = 0L
+    @Volatile
+    private var searching = false
     private var receiver: BroadcastReceiver? = null
     private var localService: WifiP2pDnsSdServiceInfo? = null
     private var request: WifiP2pDnsSdServiceRequest? = null
@@ -176,6 +181,7 @@ internal class WifiDirectTransport(ctx: Context, engine: MeshEngine) : Transport
         val m = manager ?: return
         val ch = channel ?: return
         lastDiscover = System.currentTimeMillis()
+        searching = true
         m.discoverPeers(ch, object : WifiP2pManager.ActionListener {
             override fun onSuccess() {
                 busyRetries = 0
@@ -272,6 +278,7 @@ internal class WifiDirectTransport(ctx: Context, engine: MeshEngine) : Transport
         cfg.deviceAddress = dev.deviceAddress
         cfg.wps.setup = WpsInfo.PBC
         log("connect " + tag.take(8))
+        lastConnect = System.currentTimeMillis()
         manager!!.connect(channel!!, cfg, object : WifiP2pManager.ActionListener {
             override fun onSuccess() {
                 log("connect requested")
@@ -345,9 +352,24 @@ internal class WifiDirectTransport(ctx: Context, engine: MeshEngine) : Transport
     override fun tickImpl() {
         val now = System.currentTimeMillis()
         val direct = engine.neighbors().any { engine.hasLink(it, "wifi-direct") }
-        if (manager != null && channel != null && !direct && now - lastDiscover > 90000) {
+        val m = manager ?: return
+        val ch = channel ?: return
+        val rules = engine.power.rules()
+        if (rules.full()) {
+            if (!direct && now - lastDiscover > 90000) {
+                lastDiscover = now
+                discover()
+            }
+            return
+        }
+        val window = rules.directWindowStart(now, engine.neighbors().isNotEmpty())
+        if (window != null && !direct && lastDiscover < window) {
             lastDiscover = now
             discover()
+        } else if (searching && !clientConnecting && !engine.forcing() && now - lastDiscover > PowerRules.DIRECT_WINDOW_MS && now - lastConnect > 60000) {
+            searching = false
+            log("search window over")
+            m.stopPeerDiscovery(ch, null)
         }
     }
 
@@ -412,6 +434,7 @@ internal class WifiDirectTransport(ctx: Context, engine: MeshEngine) : Transport
         }
         channel = null
         manager = null
+        searching = false
         devices.clear()
     }
 

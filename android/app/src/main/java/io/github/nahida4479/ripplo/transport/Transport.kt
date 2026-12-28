@@ -30,6 +30,8 @@ internal abstract class Transport(val ctx: Context, val engine: MeshEngine) {
 
     open fun onPeerRequest(kind: Int) {}
 
+    open fun onPower() {}
+
     @Synchronized
     fun start() {
         if (running) return
@@ -63,6 +65,15 @@ internal abstract class Transport(val ctx: Context, val engine: MeshEngine) {
         } else {
             try {
                 tickImpl()
+            } catch (ignored: Throwable) {
+            }
+        }
+    }
+
+    fun powerChanged() {
+        if (running) {
+            try {
+                onPower()
             } catch (ignored: Throwable) {
             }
         }

@@ -275,10 +275,10 @@ const Map<String, String> _en = {
       'Scans often and keeps Wi-Fi and the processor awake. Finds neighbors fastest and uses the most battery.',
   'power_balanced': 'Balanced',
   'power_balanced_desc':
-      'With the screen off, Wi-Fi power saving and multicast are released, scans run every 2-3 minutes in low-power mode and the processor wakes only to handle packets. Scans slow down when nobody is around. Below 20% battery this mode switches to Saver by itself.',
+      'In the background it relies on Bluetooth LE, which uses little power. For longer distances it keeps BLE Coded on and searches over Wi-Fi Direct in short windows every 5-15 minutes. Other fast Wi-Fi links turn on when you open the app, charge the phone or transfer a file. Below 20% battery this mode switches to Saver by itself.',
   'power_saver': 'Saver',
   'power_saver_desc':
-      'Relays other people\'s packets only while the screen is on or the phone is charging, and scans rarely.',
+      'In the background it uses only Bluetooth LE, the local Wi-Fi network and LoRa, and advertises rarely, so finding neighbors takes longer. Relays other people\'s packets only while the screen is on or the phone is charging.',
   'backgroundRelay': 'Background relay',
   'relayHint': 'Relayed messages are never shown',
   'security': 'Security',
@@ -698,10 +698,10 @@ const Map<String, String> _pl = {
       'Skanuje często i nie pozwala Wi-Fi ani procesorowi zasnąć. Najszybciej znajduje sąsiadów i zużywa najwięcej baterii.',
   'power_balanced': 'Zrównoważony',
   'power_balanced_desc':
-      'Przy wygaszonym ekranie zwalnia oszczędzanie Wi-Fi i multicast, skanuje co 2-3 minuty w trybie niskiego poboru, a procesor budzi się tylko do obsługi pakietów. Skany zwalniają, gdy nikogo nie ma w pobliżu. Poniżej 20% baterii ten tryb sam przechodzi na Oszczędny.',
+      'W tle działa głównie na Bluetooth LE, które pobiera mało energii. Na większe odległości używa BLE Coded, a co 5-15 minut krótko szuka przez Wi-Fi Direct. Pozostałe szybkie łącza Wi-Fi włączają się po otwarciu aplikacji, podczas ładowania i przy przesyłaniu plików. Poniżej 20% baterii ten tryb sam przechodzi na Oszczędny.',
   'power_saver': 'Oszczędny',
   'power_saver_desc':
-      'Przekazuje cudze pakiety tylko przy włączonym ekranie albo podczas ładowania i skanuje rzadko.',
+      'W tle używa tylko Bluetooth LE, lokalnej sieci Wi-Fi i LoRa oraz rzadko się rozgłasza, więc dłużej szuka sąsiadów. Przekazuje cudze pakiety tylko przy włączonym ekranie albo podczas ładowania.',
   'backgroundRelay': 'Przekazywanie w tle',
   'relayHint':
       'Odznaczenie tej opcji spowoduje, że Ripplo nie będzie przekazywać przez twoje urządzenie pakietów sieci mesh.',

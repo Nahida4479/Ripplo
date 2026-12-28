@@ -73,13 +73,71 @@ internal class MeshEngine private constructor(internal val ctx: Context) : Route
         multicastLock.setReferenceCounted(false)
     }
 
+    @Volatile private var powerKey = ""
+    @Volatile private var wantedUntil = 0L
+    @Volatile private var graceUntil = 0L
+
     private fun applyPower() {
-        if (running) holdLocks(true)
+        if (!running) return
+        val rules = power.rules()
+        val key = rules.effective() + rules.active() + power.screenOn
+        if (key == powerKey) return
+        powerKey = key
+        holdLocks(true)
+        if (!rules.full()) {
+            try {
+                wake.acquire(POWER_SWITCH_MS)
+            } catch (ignored: RuntimeException) {
+            }
+        }
+        sched.execute {
+            syncRadios()
+            for (t in transports.toList()) t.powerChanged()
+        }
+    }
+
+    private fun radioAllowed(name: String): Boolean {
+        val now = System.currentTimeMillis()
+        val rules = power.rules()
+        if (rules.active()) graceUntil = now + GRACE_MS
+        return rules.radioAllowed(name, now < wantedUntil || (power.screenOn && now < graceUntil))
+    }
+
+    private fun inUse(medium: String): Boolean {
+        val now = System.nanoTime()
+        return synchronized(lock) {
+            byNode.values.any { l -> l.any { it.medium == medium && it.lastUse != 0L && now - it.lastUse < IN_USE_NANOS } }
+        }
+    }
+
+    private fun syncRadios() {
+        for (t in transports.toList()) {
+            if (!running) return
+            if (radioAllowed(t.name())) {
+                if (!t.running) t.tick()
+            } else if (t.running && forceNode == null && !inUse(t.name())) {
+                Diag.i("${t.name()} paused to save battery (power mode ${power.effective()})")
+                t.stop()
+            }
+        }
+    }
+
+    private fun wantRadios(ms: Long) {
+        val now = System.currentTimeMillis()
+        val fresh = now >= wantedUntil
+        wantedUntil = maxOf(wantedUntil, now + ms)
+        if (fresh && running) sched.execute { syncRadios() }
+    }
+
+    private fun noteUse(link: Link, p: Packet) {
+        val hello = p.type == Packet.APP && p.payload.isNotEmpty() && p.payload[0] == '{'.code.toByte()
+        if (p.type == Packet.DATA || (p.type == Packet.APP && !hello)) link.lastUse = System.nanoTime()
+        if (p.type == Packet.DATA && p.payload.size > Link.BULK_BYTES && (link.medium == "ble" || link.medium == "l2cap")) wantRadios(BULK_RADIOS_MS)
     }
 
     private fun holdLocks(hold: Boolean) {
         try {
-            if (hold && power.fullLocks()) {
+            if (hold && power.rules().full()) {
                 wake.acquire()
                 wifiLock.acquire()
                 multicastLock.acquire()
@@ -130,7 +188,8 @@ internal class MeshEngine private constructor(internal val ctx: Context) : Route
         } catch (ignored: ReflectiveOperationException) {
         }
         transports.add(WifiDirectTransport(ctx, this))
-        for (t in transports) sched.execute { t.start() }
+        powerKey = ""
+        for (t in transports) sched.execute { if (radioAllowed(t.name())) t.start() }
         tickTask = sched.scheduleWithFixedDelay({ tick() }, TICK_SECONDS, TICK_SECONDS, TimeUnit.SECONDS)
         if (launchService) MeshService.launch(ctx)
     }
@@ -176,6 +235,8 @@ internal class MeshEngine private constructor(internal val ctx: Context) : Route
         }
         val now = System.nanoTime()
         tickCount++
+        val rules = power.rules()
+        val pingEvery = rules.pingEveryTicks()
         val stuck = ArrayList<Link>()
         synchronized(lock) {
             for (l in pending) if (now - l.born > 30L * 1000000000L) stuck.add(l)
@@ -196,13 +257,14 @@ internal class MeshEngine private constructor(internal val ctx: Context) : Route
             l.strikes = 0
             val asked = l.pingStartNanos
             val due = asked == 0L || now - asked > QUIET_NANOS
-            if (due && (l.medium != "ble" || tickCount % 3 == 0)) sendPing(l)
+            if (due && tickCount % (if (l.medium == "ble") 3 else pingEvery) == 0) sendPing(l)
         }
         val fn = forceNode
         if (fn != null) {
             if (System.currentTimeMillis() >= forceUntil) forceEnd(fn) else forceEnforce(fn)
         }
-        for (t in transports.toList()) t.tick()
+        syncRadios()
+        for (t in transports.toList()) if (t.running) t.tick()
         val lonely = synchronized(lock) { byNode.isEmpty() }
         val nowMs = System.currentTimeMillis()
         if (lonely) {
@@ -210,13 +272,13 @@ internal class MeshEngine private constructor(internal val ctx: Context) : Route
         } else {
             lonelySince = 0L
         }
-        val lonelyTicks = power.lonelyTicks()
+        val lonelyTicks = rules.lonelyTicks()
         if (lonelyTicks > 0 && tickCount % lonelyTicks == 0 && lonely && forceNode == null) {
             for (t in transports.toList()) sched.execute { t.rescanNow() }
         }
-        val probeTicks = power.probeTicks(!lonely, if (lonelySince == 0L) 0L else nowMs - lonelySince)
+        val probeTicks = rules.probeTicks(!lonely, if (lonelySince == 0L) 0L else nowMs - lonelySince)
         if (probeTicks > 0 && tickCount % probeTicks == 0 && forceNode == null && !forcing()) {
-            val name = if ((tickCount / probeTicks) % 2 == 0) "ble" else "wifi-direct"
+            val name = if (!rules.full() || (tickCount / probeTicks) % 2 == 0) "ble" else "wifi-direct"
             for (t in transports.toList()) if (t.name() == name) sched.execute { t.probeNow() }
         }
     }
@@ -319,7 +381,12 @@ internal class MeshEngine private constructor(internal val ctx: Context) : Route
         listener?.onLoraFound(radios)
     }
 
+    fun onBackground() {
+        power.setForeground(false)
+    }
+
     fun onForeground() {
+        power.setForeground(true)
         lora()?.wake()
         val now = System.currentTimeMillis()
         if (running && forceNode == null && now - lastForegroundScan >= FOREGROUND_SCAN_GAP_MS) {
@@ -376,7 +443,9 @@ internal class MeshEngine private constructor(internal val ctx: Context) : Route
             else -> {
                 val from = link.node ?: return
                 if (p.type == Packet.APP && p.payload.size == 2 && p.payload[0] == 0xFE.toByte()) {
-                    for (t in transports.toList()) t.onPeerRequest(p.payload[1].toInt())
+                    val kind = p.payload[1].toInt()
+                    if (kind == 2 || kind == ASK_RADIOS) wantRadios(PEER_RADIOS_MS)
+                    for (t in transports.toList()) t.onPeerRequest(kind)
                     return
                 }
                 if (p.type == Packet.APP && p.payload.size == 6 && p.payload[0] == 0xFE.toByte() && p.payload[1] == 3.toByte()) {
@@ -386,6 +455,7 @@ internal class MeshEngine private constructor(internal val ctx: Context) : Route
                     return
                 }
                 if (p.type == Packet.DATA || p.type == Packet.ACK) touchWake()
+                noteUse(link, p)
                 if (p.type == Packet.APP && p.payload.isNotEmpty() && p.payload[0] == '{'.code.toByte()) {
                     Diag.i("app in " + from.substring(0, 8) + " via " + link.medium + " " + p.payload.size + "B js=" + jsAttached)
                 }
@@ -477,9 +547,9 @@ internal class MeshEngine private constructor(internal val ctx: Context) : Route
         if (p.type == Packet.DATA || p.type == Packet.ACK) touchWake()
         val links = sortedLinks(to)
         val now = System.nanoTime()
-        for (l in links) if (!l.stale(now) && l.send(bytes)) return true
-        for (l in links) if (l.stale(now) && l.send(bytes)) return true
-        return false
+        val used = links.firstOrNull { !it.stale(now) && it.send(bytes) } ?: links.firstOrNull { it.stale(now) && it.send(bytes) } ?: return false
+        noteUse(used, p)
+        return true
     }
 
     override fun routed(dest: String, via: String) {
@@ -596,6 +666,12 @@ internal class MeshEngine private constructor(internal val ctx: Context) : Route
         false
     }
 
+    private fun askPeerRadios(node: String): Boolean = try {
+        sendApp(node, byteArrayOf(0xFE.toByte(), ASK_RADIOS.toByte()))
+    } catch (e: RuntimeException) {
+        false
+    }
+
     internal fun askPeerAdvertise(node: String): Boolean = try {
         sendApp(node, byteArrayOf(0xFE.toByte(), 1))
     } catch (e: RuntimeException) {
@@ -706,6 +782,10 @@ internal class MeshEngine private constructor(internal val ctx: Context) : Route
             Diag.stage("wifi-direct", node, "scanning", if (asked) "asked the other phone to start Wi-Fi Direct discovery" else "could not ask the other phone to start Wi-Fi Direct discovery (no link)")
             try { Thread.sleep(700) } catch (ignored: InterruptedException) {}
         }
+        if (p[0] == "wifi-aware" || p[0] == "nearby") {
+            askPeerRadios(node)
+            try { Thread.sleep(700) } catch (ignored: InterruptedException) {}
+        }
         val doomed = synchronized(lock) { byNode[node]?.let { ArrayList(it) } ?: ArrayList<Link>() }
         for (l in doomed) l.close()
         val res = java.util.concurrent.atomic.AtomicReference<Boolean?>(null)
@@ -739,7 +819,7 @@ internal class MeshEngine private constructor(internal val ctx: Context) : Route
         val n8 = node.take(8)
         val steps = Diag.since(mark).filter { (it.contains(" $n8 ") || it.contains("force") || it.contains(" ${p[0]} ")) && !it.contains("scan hit") }.takeLast(16)
         forceEnd(node)
-        for (x in transports.toList()) sched.execute { x.tick() }
+        for (x in transports.toList()) sched.execute { if (x.running || radioAllowed(x.name())) x.tick() }
         val msg = "Forced $spec to $n8 failed: $why. Links before: $before. Links now: $now. Steps:\n" + steps.joinToString("\n").ifEmpty { "(no transport reported any step)" }
         Diag.stage("force", node, "failed", msg)
         return msg
@@ -794,6 +874,12 @@ internal class MeshEngine private constructor(internal val ctx: Context) : Route
     companion object {
         private const val QUIET_NANOS = 30L * 1000000000L
         private const val TICK_SECONDS = 5L
+        private const val POWER_SWITCH_MS = 5000L
+        private const val GRACE_MS = 60000L
+        private const val BULK_RADIOS_MS = 120000L
+        private const val PEER_RADIOS_MS = 60000L
+        private const val IN_USE_NANOS = 60L * 1000000000L
+        private const val ASK_RADIOS = 4
         private const val FOREGROUND_SCAN_GAP_MS = 20000L
         private const val RESCAN_GAP_MS = 8000L
         private const val MAX_HELD_HELLOS = 64

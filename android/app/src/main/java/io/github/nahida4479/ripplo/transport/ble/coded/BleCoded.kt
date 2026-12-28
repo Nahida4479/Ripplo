@@ -30,7 +30,7 @@ internal object BleCoded {
 internal class CodedAdvertiser {
     private var cb: AdvertisingSetCallback? = null
 
-    fun start(adv: BluetoothLeAdvertiser, d: AdvertiseData) {
+    fun start(adv: BluetoothLeAdvertiser, d: AdvertiseData, slow: Boolean) {
         try {
             val p = AdvertisingSetParameters.Builder()
                 .setLegacyMode(false)
@@ -38,7 +38,7 @@ internal class CodedAdvertiser {
                 .setScannable(false)
                 .setPrimaryPhy(BluetoothDevice.PHY_LE_CODED)
                 .setSecondaryPhy(BluetoothDevice.PHY_LE_CODED)
-                .setInterval(AdvertisingSetParameters.INTERVAL_MEDIUM)
+                .setInterval(if (slow) AdvertisingSetParameters.INTERVAL_HIGH else AdvertisingSetParameters.INTERVAL_MEDIUM)
                 .setTxPowerLevel(AdvertisingSetParameters.TX_POWER_HIGH)
                 .build()
             val c = object : AdvertisingSetCallback() {

@@ -102,6 +102,8 @@ ripplo/
 ├── mesh/                             # Engine that owns transports and links
 │   ├── MeshEngine.kt                 # Starts transports, links, pings, force connect
 │   ├── MeshService.kt                # Foreground service that keeps the engine alive
+│   ├── PowerPolicy.kt                # Battery, screen and app state, saved power mode
+│   ├── PowerRules.kt                 # What each power mode allows: radios, scans, advertising
 │   ├── Router.kt                     # Router (same rules as Dart and Swift)
 │   └── Packet.kt                     # Packet format
 ├── transport/                        # One folder per medium

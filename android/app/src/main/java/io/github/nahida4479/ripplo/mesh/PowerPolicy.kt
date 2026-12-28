@@ -9,11 +9,9 @@ import android.os.PowerManager
 
 internal class PowerPolicy(private val ctx: Context, private val onChange: () -> Unit) {
     companion object {
-        const val ALWAYS = "always"
-        const val BALANCED = "balanced"
-        const val SAVER = "saver"
-        const val LOW_BATTERY = 20
-        private const val LONELY_STEP_MS = 10L * 60L * 1000L
+        private const val ALWAYS = PowerRules.ALWAYS
+        private const val BALANCED = PowerRules.BALANCED
+        private const val SAVER = PowerRules.SAVER
     }
 
     private val prefs = ctx.getSharedPreferences("ripplo_power", Context.MODE_PRIVATE)
@@ -21,6 +19,7 @@ internal class PowerPolicy(private val ctx: Context, private val onChange: () ->
 
     @Volatile var screenOn = true
         private set
+    @Volatile private var foreground = false
     @Volatile var charging = false
         private set
     @Volatile var level = 100
@@ -75,43 +74,17 @@ internal class PowerPolicy(private val ctx: Context, private val onChange: () ->
         if (l >= 0 && s > 0) level = l * 100 / s
     }
 
-    fun effective(): String = when {
-        mode == ALWAYS -> ALWAYS
-        !charging && level < LOW_BATTERY -> SAVER
-        else -> mode
+    fun setForeground(on: Boolean) {
+        if (foreground == on) return
+        foreground = on
+        onChange()
     }
 
-    private fun active(): Boolean = screenOn || charging
+    fun rules(): PowerRules = PowerRules(mode, screenOn, foreground, charging, level)
 
-    fun fullLocks(): Boolean = effective() == ALWAYS || active()
+    fun effective(): String = rules().effective()
 
-    fun lowPowerScan(): Boolean = effective() != ALWAYS && !screenOn
+    fun relayAllowed(): Boolean = rules().relayAllowed()
 
-    fun relayAllowed(): Boolean = effective() != SAVER || active()
-
-    fun probeTicks(hasNeighbors: Boolean, lonelyMs: Long): Int {
-        val base = when (effective()) {
-            ALWAYS -> return 3
-            BALANCED -> if (active()) (if (hasNeighbors) 12 else 6) else (if (hasNeighbors) 36 else 24)
-            else -> if (active()) (if (hasNeighbors) 24 else 12) else return 0
-        }
-        val steps = if (hasNeighbors || lonelyMs <= 0L) 0 else minOf(2, (lonelyMs / LONELY_STEP_MS).toInt())
-        return base shl steps
-    }
-
-    fun loraRetryMs(misses: Int): Long {
-        val (base, cap) = when (effective()) {
-            ALWAYS -> Pair(20000L, 2L * 60L * 1000L)
-            BALANCED -> if (active()) Pair(45000L, 10L * 60L * 1000L) else Pair(2L * 60L * 1000L, 15L * 60L * 1000L)
-            else -> if (active()) Pair(2L * 60L * 1000L, 15L * 60L * 1000L) else Pair(10L * 60L * 1000L, 30L * 60L * 1000L)
-        }
-        val steps = minOf(maxOf(misses - 1, 0), 5)
-        return minOf(base shl steps, cap)
-    }
-
-    fun lonelyTicks(): Int = when {
-        effective() == ALWAYS -> 6
-        active() -> 12
-        else -> 0
-    }
+    fun loraRetryMs(misses: Int): Long = rules().loraRetryMs(misses)
 }
